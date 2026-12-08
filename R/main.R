@@ -66,7 +66,7 @@ source("R/09_mrsut.R"); rm(list = ls()); gc()
 source("R/10_mrio.R"); rm(list = ls()); gc()
 
 # Derive Leontief inverses -----------------------------------------------
-source("R/11_leontif_inverse.R"); rm(list = ls()); gc()
+source("R/11_leontief_inverse.R"); rm(list = ls()); gc()
 
 # Prepare env. extensions ------------------------------------------------
 source("R/12_01_land_mass_water.R"); rm(list = ls()); gc()
