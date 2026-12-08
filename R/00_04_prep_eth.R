@@ -1,45 +1,39 @@
-
 # Biofuels -----------------------------------------------------------------
 
 library("data.table")
-library("stringr" )
-# library("openxlsx")
 source("R/00_system_variables.R")
+source("R/00_eth_source_functions.R")
 
 path_biofuels <- "input/biofuels/"
+dir.create(path_biofuels, recursive = TRUE, showWarnings = FALSE)
 
-
-# EIA data ----------------------------------------------------------------
-# Source: https://www.eia.gov/international/data/world/biofuels/biofuels-production?pd=79&p=000001g00006&u=1&f=A&v=mapbubble&a=-&i=none&vo=value&t=C&g=none&l=249-ruvvvvvfvtvnvv1vrvvvvfvvvvvvfvvvou20evvvvvvvvvvnvuvs0008&s=315532800000&e=1640995200000&ev=false&
-
-biofuels_eia_cols <- c("character", "character", "character", rep("character", length(1980:2022)))
-
-biofuels_eia <- fread(paste0(path_biofuels, "eia_biofuels_2024.csv"), header = TRUE,
-                   check.names = FALSE, colClasses = biofuels_eia_cols, na.strings = c("-", "--", "", "NA"))
-
-# no data for 2023 available yet, therefore reuse 2022 data
-biofuels_eia[, `2023` := `2022`]
-
-biofuels_eia <- biofuels_eia[,(as.character(years)) := lapply(.SD,as.numeric),.SDcols=as.character(years)]
-# biofuels_eia[, country := str_trim(country)]
-
-if(!biofuels_eia[[3]][1] == "Afghanistan" &&
-  !biofuels_eia[[3]][nrow(biofuels_eia)] == "Zimbabwe") {
-  stop("CSV not read in successfully")
+# EIA's public bulk download does not require an API key. A local archive can
+# be supplied to reproduce a particular data vintage.
+archive <- Sys.getenv("FABIO_EIA_INTL_ZIP")
+refresh_eia <- !nzchar(archive)
+if (refresh_eia) {
+  archive <- tempfile(pattern = "eia-intl-", tmpdir = path_biofuels, fileext = ".zip")
+  download.file("https://www.eia.gov/opendata/bulk/INTL.zip", archive, mode = "wb")
 }
+biofuels_eia <- read_eia_ethanol(archive, years)
+if (refresh_eia && !file.rename(archive, file.path(path_biofuels, "eia_intl.zip"))) {
+  stop("Could not save the validated EIA bulk archive.")
+}
+saveRDS(biofuels_eia, file.path(path_biofuels, "biofuels_eia.rds"))
 
-saveRDS(biofuels_eia, paste0(path_biofuels, "biofuels_eia.rds"))
-
-
-
-
-# IEA data ----------------------------------------------------------------
-# Source: https://www.iea.org/data-and-statistics/data-product/world-energy-statistics
-
-biofuels_iea_cols <- c("character", "character", "character",
-  "character", "character", "character", "character")
-biofuels_iea <- fread(paste0(path_biofuels, "/iea_biofuels_2024.csv"),
-  colClasses = biofuels_iea_cols, skip = 4)
-
-saveRDS(biofuels_iea, paste0(path_biofuels, "biofuels_iea.rds"))
-
+# World Energy Statistics is licensed. Provide an SDMX-CSV/TSV file with code
+# columns or a CSV download URL accessible with your IEA subscription.
+iea_input <- Sys.getenv("FABIO_IEA_ETHANOL_CSV")
+legacy_iea <- file.path(path_biofuels, "iea_biofuels_2024.csv")
+if (nzchar(iea_input)) {
+  biofuels_iea <- read_iea_ethanol(iea_input, years)
+} else if (file.exists(legacy_iea)) {
+  message("Using the existing IEA biogasoline export in ktoe.")
+  biofuels_iea <- fread(legacy_iea, colClasses = "character", skip = 4)
+  biofuels_iea <- biofuels_iea[Time %in% as.character(years)]
+} else {
+  warning("No IEA export configured. Proceeding with EIA ethanol only. ",
+          "Set FABIO_IEA_ETHANOL_CSV to include licensed IEA observations.", call. = FALSE)
+  biofuels_iea <- data.table(Country = character(), Time = character(), Biogasoline = numeric())
+}
+saveRDS(biofuels_iea, file.path(path_biofuels, "biofuels_iea.rds"))
