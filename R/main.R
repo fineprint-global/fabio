@@ -9,9 +9,7 @@ rm(list = ls()); gc()
 source("R/00_03_prep_trade.R")
 rm(list = ls()); gc()
 
-# Requires EIA and IEA CSV files available from:
-# https://www.eia.gov/opendata/qb.php?category=2135203 (in 1000 bbl/d)
-# http://dx.doi.org/10.1787/data-00550-en
+# Downloads EIA ethanol data. Set FABIO_IEA_ETHANOL_CSV to include licensed IEA data.
 source("R/00_04_prep_eth.R")
 rm(list = ls()); gc()
 

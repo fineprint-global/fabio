@@ -26,12 +26,7 @@ eth_eia <- dt_filter(eth_eia, !is.na(value_eia))
 
 eth_eia <- area_merge(eth_eia, orig = 62, dest = 238, pattern = "Ethiopia")
 
-# cat("Converting from 1000 barrels/day to tonnes/year",
-#   "(1000 bbl/d == 365.25 d/y * 158987.3 l/1000 bbl * 0.0007893 tonnes/l).\n")
-# eth_eia[, `:=`(value_eia = round(value_eia * 365.25 * 158.9873 * 0.7893, 3),
-#   unit = "tonnes")]
-
-# Convert to tonnes
+# Convert EIA's thousand metric tons to tonnes.
 eth_eia[, `:=`(value_eia = round(value_eia * 1000), unit = "tonnes")]
 
 rm(country_match)
@@ -43,31 +38,28 @@ cat("\nTidying IEA ethanol.\n")
 
 eth_iea <- readRDS("input/biofuels/biofuels_iea.rds")
 
-# Country concordance
-country_match <- match(eth_iea[["Country"]], regions[["iea"]])
-eth_iea[, `:=`(area = regions$name[country_match],
-  area_code = regions$code[country_match], Country = NULL)]
-
-eth_iea <- dt_filter(eth_iea, !is.na(area))
-
-eth_iea <- melt(eth_iea, id.vars = c("area", "area_code", "Time"),
-  variable.name = "product", value.name = "value_iea", variable.factor = FALSE)
-eth_iea <- dplyr::rename(eth_iea, year = "Time")
-eth_iea[, value_iea := as.numeric(value_iea)]
-
-cat("Converting from ktoe to tonnes",
-    "(1 ktoe ==  950.10 tonnes).\n")
-eth_iea <- dt_filter(eth_iea, !is.na(value_iea))
-eth_iea[, `:=`(value_iea = round(value_iea * 950.10, 0), unit = "tonnes")]
+# SDMX provides ISO3 and mass in kilotonnes. Older IEA exports used country
+# names and energy units, so retain the legacy conversion for those inputs.
+if ("iso3c" %in% names(eth_iea)) {
+  country_match <- match(eth_iea$iso3c, regions$iso3c)
+} else {
+  country_match <- match(eth_iea$Country, regions$iea)
+}
+if (!"source_unit" %in% names(eth_iea)) eth_iea[, source_unit := "ktoe"]
+eth_iea[, `:=`(area = regions$name[country_match], area_code = regions$code[country_match],
+               year = as.character(Time), value_iea = as.numeric(Biogasoline), unit = "tonnes")]
+eth_iea <- eth_iea[!is.na(area) & !is.na(value_iea),
+                   .(area, area_code, year, unit,
+                     value_iea = round(value_iea * fifelse(source_unit == "kt", 1000, 950.10)))]
 
 rm(country_match)
 
 
 # Bio-Ethanol -------------------------------------------------------------
 
-eth <- merge(eth_eia[item=="ethanol production (Mmt)", .(area,area_code,year,value_eia,unit)], 
-             eth_iea[product=="Biogasoline", .(area,area_code,year,value_iea,unit)], 
-             by=c("area_code", "area", "year", "unit") , all = TRUE)
+eth <- merge(eth_eia[item %chin% c("ethanol production (1000 metric tons)", "ethanol production (Mmt)"),
+                     .(area, area_code, year, value_eia, unit)],
+             eth_iea, by = c("area_code", "area", "year", "unit"), all = TRUE)
 
 eth[, year := as.integer(year)]
 
