@@ -1,6 +1,8 @@
 ## reshape food balances to long ##
 
-# this step is only an intermediary necessity, as long as faostat does not provide the normalized bulk version of fbs and sua
+# this step is not needed anymore
+# it was an intermediary necessity, as long as faostat did not provide the 
+# normalized bulk version of fbs and sua
 
 
 # FAO data ----------------------------------------------------------------

@@ -50,7 +50,7 @@ col_types <- list(
   "btd_prod" = c("numeric", "character", "character", "numeric", "character", "character", "numeric", "character", "character",
                  "numeric", "character", "numeric", "numeric", "character", "numeric", "character"),
   "cbs_food_new" = c("numeric", "character", "character", "numeric", "character", "character", "numeric",
-                     "character", "numeric", "numeric", "character", "numeric", "character", "logical"),
+                     "character", "numeric", "numeric", "character", "numeric", "character", "character"),
   "cbs_food_old" = c("numeric", "character", "character", "numeric", "character", "character", "numeric",
                      "character", "numeric", "numeric", "character", "numeric", "character"),
   "cbs_nonfood_old"  = c("numeric", "character", "character", "numeric", "character", "character", "numeric",
@@ -76,10 +76,15 @@ read_method[c("trad", "btd_prod")] <- "read_csv"
 fa_dl(file = files, link = links, path = path_fao)
 
 
-fa_extract(path_in = path_fao, files = files,
-           path_out = path_fao, name = name, extr = extr, col_types = col_types, read_method = read_method,
-           rm = FALSE)
-
+# fa_extract() uses archive member names for unstacked data. Save these inputs
+# under the FABIO names read by subsequent stages, including the normalized FBS and SUA.
+extracted <- fa_extract(path_in = path_fao, files = files,
+                        path_out = path_fao, name = name, 
+                        extr = extr, col_types = col_types,
+                        read_method = read_method, rm = FALSE)
+if (!all(file.rename(extracted, file.path(path_fao, paste0(name, ".rds"))))) {
+  stop("Could not save all FAO inputs under their FABIO RDS names.")
+}
 
 # Add primary crop production ---------------------------------------------
 
@@ -104,4 +109,5 @@ saveRDS(fodder19, paste0(path_fao, "crop_prim_19.rds"))
 
 
 # download fbs-sua concordance into inst
-#fa_dl(file = "", link = "https://fenixservices.fao.org/faostat/static/documents/SCL/FBS%20and%20SUA%20list.xlsx", path = "inst/" )
+# fa_dl(file = "", link = "https://fenixservices.fao.org/faostat/static/documents/SCL/FBS%20and%20SUA%20list.xlsx", 
+# path = "inst/")

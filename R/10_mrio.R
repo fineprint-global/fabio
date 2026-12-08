@@ -95,10 +95,6 @@ for (year in colnames(X)) {
 }
 
 
-# Convert list of vectors to a matrix
-X <- do.call(cbind, X)
-
-
 
 
 # PROBLEM: There are some products with only zeros in the rows, except of the main diagonal
