@@ -73,38 +73,27 @@ Y <- readRDS(file.path(output_dir,"mr_use_fd.rds"))
 
 # Derive total output X ---------------------------------------------
 
-X <- mapply(function(x, y) {
-  rowSums(x) + rowSums(y)
-}, x = Z_m, y = Y)
+# X <- mapply(function(z, y) {
+X <- do.call(cbind, Map(function(z, y) {
+  rowSums(z) + rowSums(y)
+}, Z_m, Y))
 
-
-
-
-X <- mcmapply(function(z, y) {
-  # Initial row sums
-  x <- rowSums(z) + rowSums(y)
-  
-  # Find negative entries
-  neg_idx <- which(x < 0)
-  
-  if (length(neg_idx) > 0) {
-    for (i in neg_idx) {
-      diff <- -x[i]  # amount needed to fix
-      
-      # Find a negative in y to adjust
-      y_row <- y[i, ]
-      y_neg <- which(y_row < 0)
-      
-      if (length(y_neg) > 0) {
-        j <- y_neg[1] # pick first negative (could also choose biggest abs value etc.)
-        y[i, j] <- y[i, j] + diff
-      }
+# Apply correction of negatives
+# Stock withdrawals enter Y as negative stock additions. If negative final demand
+# outweighs the other uses in a row, the implied physical output X is negative.
+# As a balancing fallback, add the shortfall to the first negative Y entry so the
+# row sums to zero. Recompute X from Z and the corrected Y to preserve the balance.
+for (year in colnames(X)) {
+  for (i in which(X[, year] < 0)) {
+    negative_demand <- which(Y[[year]][i, ] < 0)
+    if (length(negative_demand) > 0) {
+      j <- negative_demand[1L]
+      Y[[year]][i, j] <- Y[[year]][i, j] - X[i, year]
+      X[i, year] <- sum(Z_m[[year]][i, ]) + sum(Y[[year]][i, ])
     }
   }
-  
-  # Return corrected row sums
-  rowSums(z) + rowSums(y)
-}, z = Z_m, y = Y, SIMPLIFY = FALSE, mc.cores = detectCores() - 2)
+}
+
 
 # Convert list of vectors to a matrix
 X <- do.call(cbind, X)
