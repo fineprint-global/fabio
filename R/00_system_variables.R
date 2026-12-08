@@ -22,7 +22,7 @@ dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
 
 # Determine years
-years <- 2010:2023
+years <- 2010:2024
 
 # Hampel rolling-median half-window (full window = 2*hw+1). Shared by the tidy
 # script and the value-added price pipeline so both build the same edge buffer.

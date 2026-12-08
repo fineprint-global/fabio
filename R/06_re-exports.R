@@ -81,8 +81,12 @@ for(i in seq_along(years)) {
 
     # n <- length(areas)
     
-    if (na_sum(mat) == 0) { final_result <- T + Diagonal(x = DU)
-    } else {
+    if (na_sum(mat) == 0) {
+      # Without trade, positive domestic use has only a domestic origin.
+      S <- Diagonal(x = as.numeric(DU > 0))
+      final_result <- T + Diagonal(x = DU)
+      
+      } else {
       
       A <- sweep(T, 1, TS, FUN = "/")
       A[!is.finite(A)] <- 0
@@ -103,17 +107,13 @@ for(i in seq_along(years)) {
       
       # Final bilateral flows: re-scale X to domestic supply
       col_sums <- colSums(F)
+      divisor <- ifelse(col_sums > 0, col_sums, 1)
       
-      # Handle division by zero: if col_sum is 0, set corresponding column to 0
-      S <- as.matrix(t(t(F) / pmax(col_sums, 1)))
-      S[, col_sums == 0] <- 0
+      S <- as.matrix(t(t(F) / divisor))
       S[!is.finite(S)] <- 0  # Clean up any remaining NAs or Inf
       
-      final_result <- t(t(S) * DU)
-      
-      # final numeric matrix (rounded), keep sparse
-      final_result <- round(as.matrix(final_result))
-      final_result <- Matrix::Matrix(final_result, sparse = TRUE)
+      # Preserve destination totals and small flows for the MR-SUT allocation.
+      final_result <- Matrix::Matrix(t(t(S) * DU), sparse = TRUE)
       S <- Matrix::Matrix(S, sparse = TRUE)
     }
     
