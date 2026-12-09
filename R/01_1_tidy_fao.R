@@ -697,7 +697,7 @@ conv_meat[is.na(average_yield) | is.nan(average_yield),
 # impute production by multiplying average production with slaughtered animals where possible
 conv_meat[`Producing Animals/Slaughtered` > 0 & !is.na(`Producing Animals/Slaughtered`) &
             (Production == 0 | is.na(Production)),
-          Production := `Producing Animals/Slaughtered` * average_yield / 10000]
+          Production := `Producing Animals/Slaughtered` * average_yield / 1000]
 conv_meat[, average_yield := NULL]
 
 # for cases where there are no slaughtered animals reported but only stocks, 

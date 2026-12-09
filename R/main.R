@@ -10,6 +10,7 @@ source("R/00_03_prep_trade.R")
 rm(list = ls()); gc()
 
 # Downloads EIA ethanol data. Set FABIO_IEA_ETHANOL_CSV to include licensed IEA data.
+Sys.setenv(FABIO_IEA_ETHANOL_CSV = "input/biofuels/IEA_biofuels.csv")
 source("R/00_04_prep_eth.R")
 rm(list = ls()); gc()
 
