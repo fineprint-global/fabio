@@ -2,7 +2,7 @@
 
 library("data.table")
 source("R/00_system_variables.R")
-source("R/00_eth_source_functions.R")
+source("R/00_prep_functions.R")
 
 path_biofuels <- "input/biofuels/"
 dir.create(path_biofuels, recursive = TRUE, showWarnings = FALSE)

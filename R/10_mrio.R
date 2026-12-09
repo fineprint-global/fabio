@@ -100,7 +100,7 @@ for (year in colnames(X)) {
 # PROBLEM: There are some products with only zeros in the rows, except of the main diagonal
 # i.e. the value on the main diagonal equals total output
 # this is mainly due to reporting issues in FAOSTAT, where some countries report seed = production
-# SOLUTION: We move 80% of the value to final demand, equally spreading over all fd-categories
+# Move up to 80% of the common diagonal flow into final demand.
 
 fd_labels <- fread(file.path(output_dir,"fd_labels.csv"))
 io_labels <- read_csv(file.path(output_dir,"io_labels.csv"))
@@ -124,8 +124,8 @@ for(year in years){
   
   # Pre-identify relevant indices where update is needed
   diag_Zmi <- Matrix::diag(Zmi)
-  valid <- (Xi != 0) & (diag_Zmi >= Xi)
-  # print(table(valid))
+  diag_Zvi <- Matrix::diag(Zvi)
+  valid <- Xi > 0 & pmax(diag_Zmi, diag_Zvi) >= Xi
   
   # Get area match matrix (cache once)
   area_match <- fd_labels$area_code
@@ -133,23 +133,20 @@ for(year in years){
   for (i in which(valid)) {
     
     area_col <- which(area_match == io_labels$area_code[i])
-    temp <- Yi[i, area_col]
-    
-    if (sum(temp) == 0) {
-      temp <- Y_global[rownames(Y_global) == io_labels$comm_code[i], ]
+    local_demand <- Yi[i, area_col]
+    weights <- pmax(local_demand, 0)
+    if (sum(weights) == 0) {
+      weights <- pmax(Y_global[io_labels$comm_code[i], fd_labels$fd[area_col]], 0)
     }
-    
-    if (sum(temp) > 0) {
-      # Compute new Yi row for area
-      bal <- mean(Zmi[i,i], Zvi[i,i]) * 0.8
-      share <- temp / sum(temp)
-      Yi[i, area_col] <- temp + bal * share
-      
-      # Update Z matrices
-      Zmi[i, i] <- Zvi[i, i] <- mean(Zmi[i,i], Zvi[i,i]) * 0.2
-      
-      # Update X
-      Xi[i] <- sum(Zmi[i, ]) + sum(Yi[i, ])
+
+    moved <- 0.8 * min(diag_Zmi[i], diag_Zvi[i])
+    if (sum(weights) > 0 && moved > max(diag_Zmi[i], diag_Zvi[i]) - Xi[i]) {
+      Yi[i, area_col] <- local_demand + moved * weights / sum(weights)
+      Zmi[i, i] <- diag_Zmi[i] - moved
+      Zvi[i, i] <- diag_Zvi[i] - moved
+    } else {
+      warning("Unresolved diagonal use in ", year, ": ",
+              io_labels$iso3c[i], "_", io_labels$comm_code[i])
     }
   }
   
@@ -157,7 +154,6 @@ for(year in years){
   Z_m[[as.character(year)]] <- Zmi
   Z_v[[as.character(year)]] <- Zvi
   Y[[as.character(year)]] <- Yi
-  X[,as.character(year)] <- Xi
 }
 
 
@@ -251,7 +247,7 @@ for(year in years){
 # PROBLEM: There are some products with only zeros in the rows, except of the main diagonal
 # i.e. the value on the main diagonal equals total output
 # this is mainly due to reporting issues in FAOSTAT, where some countries report seed = production
-# SOLUTION: We move 80% of the value to final demand, equally spreading over all fd-categories
+# Move up to 80% of the common diagonal flow into final demand.
 
 fd_labels <- fread(file.path(output_dir,"losses/fd_labels.csv"))
 
@@ -273,8 +269,8 @@ for(year in years){
   
   # Pre-identify relevant indices where update is needed
   diag_Zmi <- Matrix::diag(Zmi)
-  valid <- (Xi != 0) & (diag_Zmi >= Xi)
-  # print(table(valid))
+  diag_Zvi <- Matrix::diag(Zvi)
+  valid <- Xi > 0 & pmax(diag_Zmi, diag_Zvi) >= Xi
   
   # Get area match matrix (cache once)
   area_match <- fd_labels$area_code
@@ -282,23 +278,20 @@ for(year in years){
   for (i in which(valid)) {
     
     area_col <- which(area_match == io_labels$area_code[i])
-    temp <- Yi[i, area_col]
-    
-    if (sum(temp) == 0) {
-      temp <- Y_global[rownames(Y_global) == io_labels$comm_code[i], ]
+    local_demand <- Yi[i, area_col]
+    weights <- pmax(local_demand, 0)
+    if (sum(weights) == 0) {
+      weights <- pmax(Y_global[io_labels$comm_code[i], fd_labels$fd[area_col]], 0)
     }
-    
-    if (sum(temp) > 0) {
-      # Compute new Yi row for area
-      bal <- mean(Zmi[i,i], Zvi[i,i]) * 0.8
-      share <- temp / sum(temp)
-      Yi[i, area_col] <- temp + bal * share
-      
-      # Update Z matrices
-      Zmi[i, i] <- Zvi[i, i] <- mean(Zmi[i,i], Zvi[i,i]) * 0.2
-      
-      # Update X
-      Xi[i] <- sum(Zmi[i, ]) + sum(Yi[i, ])
+
+    moved <- 0.8 * min(diag_Zmi[i], diag_Zvi[i])
+    if (sum(weights) > 0 && moved > max(diag_Zmi[i], diag_Zvi[i]) - Xi[i]) {
+      Yi[i, area_col] <- local_demand + moved * weights / sum(weights)
+      Zmi[i, i] <- diag_Zmi[i] - moved
+      Zvi[i, i] <- diag_Zvi[i] - moved
+    } else {
+      warning("Unresolved diagonal use in ", year, ": ",
+              io_labels$iso3c[i], "_", io_labels$comm_code[i])
     }
   }
   
@@ -306,7 +299,6 @@ for(year in years){
   Z_m[[as.character(year)]] <- Zmi
   Z_v[[as.character(year)]] <- Zvi
   Y[[as.character(year)]] <- Yi
-  X[,as.character(year)] <- Xi
   
 }
 

@@ -7,6 +7,7 @@ library("jsonlite")
 library("sf")
 library("rnaturalearth")
 library("exactextractr")
+library("terra")
 
 items <- fread("inst/items_full_123.csv")
 

@@ -559,11 +559,38 @@ feed_req <- feed_req[, lapply(.SD, na_sum),
 
 
 # Adapt feed-demand to available feed-supply -----
-feed_sup[, total_sup_dry := na_sum(dry), by=c("area_code","year","feedtype")]
 feed_req <- data.table::melt(feed_req, id=c("area_code","area","year","proc_code","proc"),
                              measure=c("crops","animals","cakes","fodder","grass"),
                              variable.name="feedtype", value.name="req")
 feed_req[, total_req := na_sum(req), by = c("area_code", "year", "feedtype")]
+
+# Reclassify seed-only crop balances where an active process demands crop feed.
+active_processes <- unique(sup[is.finite(supply) & supply > 0,
+                               .(area_code, area, year, proc_code)])
+# Kiribati is excluded from crop-feed rescaling below.
+crop_feed_areas <- unique(feed_req[feedtype == "crops" & area != "Kiribati" &
+                                    is.finite(req) & req > 0][
+  active_processes, on = .(area_code, area, year, proc_code), nomatch = NULL,
+  .(area_code, area, year)])
+seed_only <- cbs[seed > 0 & seed == production & seed == supply & seed == domestic_use &
+                   (is.na(exports) | exports == 0) &
+                   (is.na(stock_addition) | stock_addition == 0) &
+                   (is.na(stock_withdrawal) | stock_withdrawal == 0),
+                 .(area_code, area, year, item_code, item, feed = seed)]
+seed_feed <- merge(seed_only, crop_feed_areas, by = c("area_code", "area", "year"))
+seed_feed <- merge(seed_feed, items[feedtype == "crops" & moisture >= 0 & moisture < 1,
+                                    .(item_code, feedtype, moisture)], by = "item_code")
+seed_use <- use[type == "seedwaste" & use > 0, .(seed_use = sum(use)),
+                by = .(area_code, year, item_code)]
+seed_feed <- seed_feed[seed_use, on = .(area_code, year, item_code), nomatch = NULL]
+seed_feed <- seed_feed[feed == seed_use][, seed_use := NULL]
+seed_feed[, dry := feed * (1 - moisture)]
+feed_sup <- rbind(feed_sup, seed_feed, use.names = TRUE)
+cbs[seed_feed, on = .(area_code, year, item_code), `:=`(seed = 0, feed = i.feed)]
+use[seed_feed[, .(area_code, year, item_code, type = "seedwaste")],
+    on = .(area_code, year, item_code, type), use := 0]
+
+feed_sup[, total_sup_dry := na_sum(dry), by=c("area_code","year","feedtype")]
 
 feed <- merge(feed_sup[, .(area_code, area, year, item_code, item, feedtype, moisture,
                            sup_dry = dry, total_sup_dry, sup_fresh = feed)],
