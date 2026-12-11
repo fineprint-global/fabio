@@ -118,14 +118,13 @@ cbs[item %in% c("Vegetables, other", "Fruits, other", "Cereals, other"),
 # Note: Sugar (Raw Equivalent) was also present in old FBS, so we don't need to transform it here
 
 # remove unused elements
-cbs <- cbs[! element %in% c("Food supply (kcal/capita/day)",
-                            "Food supply quantity (kg/capita/yr)",
-                            "Fat supply quantity (g/capita/day)",
-                            "Protein supply quantity (g/capita/day)",
-                            "Fat supply quantity (t)",
+cbs <- cbs[! element %in% c("Fat supply quantity (t)",
                             "Protein supply quantity (t)",
                             "Food supply (kcal)",
-                            "Total Population - Both sexes")]
+                            "Total Population - Both sexes") &
+             ! element %like% "Sourcing" &
+             ! element %like% "capita" &
+             ! element %like% "ratio"]
 cbs[, element := ifelse(element=="Processed", "Processing", element)]
 cbs[, element := ifelse(element=="Export Quantity", "Export quantity", element)]
 cbs[, element := ifelse(element=="Import Quantity", "Import quantity", element)]
@@ -689,10 +688,24 @@ conv_meat <- dcast(conv_meat, region + year + group + area  ~ element, value.var
 conv_meat[, average_yield := mean(`Yield/Carcass Weight`, na.rm = TRUE), by = .(
   area, group)]
 
-#take regional average yields where country-specific yields are not available
-conv_meat[is.na(average_yield) | is.nan(average_yield), 
-          average_yield := mean(`Yield/Carcass Weight`, na.rm = TRUE), 
-          by = .(region, group)]
+# Use regional averages where national averages are unavailable
+regional_means <- conv_meat[, .(regional_mean = mean(`Yield/Carcass Weight`, na.rm = TRUE)),
+                            by = .(region, group)]
+
+conv_meat <- conv_meat[regional_means, on = .(region, group)]
+conv_meat[,average_yield := fifelse(
+  is.na(average_yield) | !is.finite(average_yield),
+  regional_mean, average_yield)][, regional_mean := NULL]
+
+# Use global averages where regional averages are unavailable
+global_means <- conv_meat[,
+                          .(global_mean = mean(`Yield/Carcass Weight`, na.rm = TRUE)),
+                          by = .(group)]
+
+conv_meat <- conv_meat[ global_means, on = .(group)]
+conv_meat[, average_yield := fifelse(is.na(average_yield) | !is.finite(average_yield),
+                                     global_mean,average_yield)][, global_mean := NULL]
+
 
 # impute production by multiplying average production with slaughtered animals where possible
 conv_meat[`Producing Animals/Slaughtered` > 0 & !is.na(`Producing Animals/Slaughtered`) &
@@ -1046,14 +1059,7 @@ cat("\nTidying livestock for cbs.\n")
 live_conc <- fread("inst/conc_live-cbs.csv")
 
 # aggregate chickens, turkeys, etc. into poultry
-live <- prod[item_code %in% live_conc$live_item_code, ]
-live_trad <- trad[item_code %in% live_conc$live_item_code,]
-
-# live <- live[item_code != 1808,] # the Meat, poultry category is incomplete after 2017
-# live[item_code %in% c(1058, 1069, 1080, 1084) , item_code := 1808]
-# live_trad[item_code %in% c(1057, 1068, 1079, 1083) , item_code := 2029]
-
-live <- rbind(live, live_trad)
+live <- prod_trad[item_code %in% live_conc$live_item_code, ]
 
 # Country / Area adjustments
 live <- area_kick(live, code = 351, pattern = "China", groups = TRUE)

@@ -20,12 +20,9 @@ source("R/00_06_labels.R")
 rm(list = ls()); gc()
 
 # Requires downloading some data (see script)
-source("R/00_07_prep_spatial_NPK.R"); rm(list = ls()); gc()
+# Script 00_07 doesn't need to be re-run at every update.
+# source("R/00_07_prep_spatial_NPK.R"); rm(list = ls()); gc()
 source("R/00_08_prep_gloria_e.R"); rm(list = ls()); gc()
-# Eager staging of the value-added extension's external inputs (Brazil IBGE SUTs,
-# Canada cansim slices, OECD SUT, Eurostat NAMA): always re-downloads + overwrites
-# into input/value_added/. Read later by 14_3/14_4 (pure readers). Self-contained
-# (sources R/00_value_added_config.R); year scope follows the FABIO years.
 source("R/00_09_prep_value_added.R"); rm(list = ls()); gc()
 source("R/00_10_prep_feed.R"); rm(list = ls()); gc()
 
