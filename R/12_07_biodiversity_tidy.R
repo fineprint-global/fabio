@@ -25,23 +25,62 @@ files <- c(climate_change_terrestrial    = "3_CF_CLIMATE_CHANGE.zip",
            eutrophication_freshwater     = "8_CF_EUTROPHICATION.zip",
            invasive_species              = "9_CF_INVASIVE_SPECIES.zip")
 
-# Download LC-Impact from Zenodo (latest version 2 as of October 2, 2026)
-fa_dl(file = files, path = path_lc, link = "https://zenodo.org/records/22813630/files/")
+# Download LC-Impact from Zenodo (latest version 2 as of November 23, 2026)
+fa_dl(file = files, path = path_lc, link = "https://zenodo.org/records/24467439/files/")
 
 # extract from zip files
-fa_extract(path_in = path_lc, files = files, path_out = path_lc,
-           name = names(files),
-           extr = c("CF_CLIMATE_CHANGE/EQ_ClimateChange_Terrestrial_gloPDF_Country_Aggregated_2025-12-09.xlsx",    
-                    "CF_CLIMATE_CHANGE/EQ_ClimateChange_Freshwater_gloPDF_Country_Aggregated_2025-12-09.xlsx", 
-                    "CF_CLIMATE_CHANGE/EQ_ClimateChange_Marine_gloPDF_Country_Aggregated_2025-12-09.xlsx",
-                    "CF_ACIDIFICATION/EQ_TerrestrialAcidification_gloPDF_Country_Aggregated_2025-10-14.xlsx",
-                    "EQ_WaterUse_gloPDF_Country_Aggregated_2026-08-27.xlsx",
-                    "EQ_LandUse_gloPDF_Country_Aggregated_2026-06-29.xlsx",
-                    "EQ_FreshwaterEutrophication_gloPDF_Country_Aggregated_2026-09-17.xlsx",
-                    "CF_INVASIVE_SPECIES/EQ_TerrestrialInvasiveSpecies_gloPDF_Country_Aggregated_2026-05-11.xlsx"),
-           col_types = list(NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
-           read_method = rep("read_xlsx", 8),
+# fa_extract(path_in = path_lc, files = files, path_out = path_lc,
+#            name = names(files),
+#            extr = c("CF_CLIMATE_CHANGE/EQ_ClimateChange_Terrestrial_gloPDF_Country_Aggregated_2025-12-09.xlsx",    
+#                     "CF_CLIMATE_CHANGE/EQ_ClimateChange_Freshwater_gloPDF_Country_Aggregated_2025-12-09.xlsx", 
+#                     "CF_CLIMATE_CHANGE/EQ_ClimateChange_Marine_gloPDF_Country_Aggregated_2025-12-09.xlsx",
+#                     "CF_ACIDIFICATION/EQ_TerrestrialAcidification_gloPDF_Country_Aggregated_2025-10-14.xlsx",
+#                     "EQ_WaterUse_gloPDF_Country_Aggregated_2026-08-27.xlsx",
+#                     "EQ_LandUse_gloPDF_Country_Aggregated_2026-06-29.xlsx",
+#                     "EQ_FreshwaterEutrophication_gloPDF_Country_Aggregated_2026-09-17.xlsx",
+#                     "CF_INVASIVE_SPECIES/EQ_TerrestrialInvasiveSpecies_gloPDF_Country_Aggregated_2026-05-11.xlsx"),
+#            col_types = list(NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+#            read_method = rep("read_xlsx", 8),
+# )
+# Define file patterns without dates
+patterns <- c(
+  "CF_CLIMATE_CHANGE/EQ_ClimateChange_Terrestrial_gloPDF_Country_Aggregated",
+  "CF_CLIMATE_CHANGE/EQ_ClimateChange_Freshwater_gloPDF_Country_Aggregated",
+  "CF_CLIMATE_CHANGE/EQ_ClimateChange_Marine_gloPDF_Country_Aggregated",
+  "CF_ACIDIFICATION/EQ_TerrestrialAcidification_gloPDF_Country_Aggregated",
+  "EQ_WaterUse_gloPDF_Country_Aggregated",
+  "EQ_LandUse_gloPDF_Country_Aggregated",
+  "EQ_FreshwaterEutrophication_gloPDF_Country_Aggregated",
+  "CF_INVASIVE_SPECIES/EQ_TerrestrialInvasiveSpecies_gloPDF_Country_Aggregated"
 )
+
+# Identify matching files within ZIP archives
+extr <- mapply(function(file, pattern) {
+  contents <- unzip(file.path(path_lc, file), list = TRUE)$Name
+  
+  matches <- contents[grepl(
+    paste0("^", basename(pattern), "_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.xlsx$"),
+    basename(contents),
+    ignore.case = TRUE
+  )]
+  
+  if (length(matches) != 1L)
+    stop("Expected exactly one matching file for: ", pattern,
+         "\nMatches found: ", length(matches),
+         "\nAvailable files:\n", paste(contents, collapse = "\n"))
+  
+  matches
+}, files, patterns, USE.NAMES = FALSE)
+
+# Extract from ZIP files
+fa_extract(path_in = path_lc,
+           files = files,
+           path_out = path_lc,
+           name = names(files),
+           extr = extr,
+           col_types = rep(list(NULL), length(files)),
+           read_method = rep("read_xlsx", length(files)))
+
 
 # Tidy directory
 dirs <- list.dirs(path_lc, recursive = FALSE)
@@ -57,16 +96,29 @@ files <- list.files(path = "input/biodiversity/LC_impact",
 
 LC_list <- lapply(files, readRDS)
 
-LC_names <- c(
-  climate_change_freshwater  = "EQ_ClimateChange_Freshwater_gloPDF_Country_Aggregated_2025-12-09.rds",
-  climate_change_terrestrial = "EQ_ClimateChange_Terrestrial_gloPDF_Country_Aggregated_2025-12-09.rds",  
-  climate_change_marine      = "EQ_ClimateChange_Marine_gloPDF_Country_Aggregated_2025-12-09.rds",       
-  eutrophication_freshwater  = "EQ_FreshwaterEutrophication_gloPDF_Country_Aggregated_2026-09-17.rds",
-  invasive_species           = "EQ_TerrestrialInvasiveSpecies_gloPDF_Country_Aggregated_2026-05-11.rds",
-  land_use                   = "EQ_LandUse_gloPDF_Country_Aggregated_2026-06-29.rds",
-  acidification              = "EQ_TerrestrialAcidification_gloPDF_Country_Aggregated_2025-10-14.rds",
-  water_use                  = "EQ_WaterUse_gloPDF_Country_Aggregated_2026-08-27.rds"
+LC_patterns <- c(
+  climate_change_freshwater  = "EQ_ClimateChange_Freshwater_gloPDF_Country_Aggregated",
+  climate_change_terrestrial = "EQ_ClimateChange_Terrestrial_gloPDF_Country_Aggregated",
+  climate_change_marine      = "EQ_ClimateChange_Marine_gloPDF_Country_Aggregated",
+  eutrophication_freshwater  = "EQ_FreshwaterEutrophication_gloPDF_Country_Aggregated",
+  invasive_species           = "EQ_TerrestrialInvasiveSpecies_gloPDF_Country_Aggregated",
+  land_use                   = "EQ_LandUse_gloPDF_Country_Aggregated",
+  acidification              = "EQ_TerrestrialAcidification_gloPDF_Country_Aggregated",
+  water_use                  = "EQ_WaterUse_gloPDF_Country_Aggregated"
 )
+
+LC_names <- vapply(LC_patterns, function(pattern) {
+  matches <- list.files(
+    path_lc,
+    pattern = paste0("^", pattern, "_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.rds$"),
+    ignore.case = TRUE
+  )
+  
+  if (length(matches) != 1L)
+    stop("Expected exactly one matching file for: ", pattern)
+  
+  matches
+}, character(1))
 
 names(LC_list) <- names(LC_names)[match(basename(files), LC_names)]
 
@@ -77,13 +129,33 @@ LC_list[["invasive_species"]] <- NULL
 
 ## Functional Diversity ---------------------
 # define files
-files <-   c(climate_change = "Climate_change/CF_climate_change.xlsx",    
-             div_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FDiv_Aggregated_2026-02-26.xlsx",
-             eve_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FEve_Aggregated_2026-02-26.xlsx",
-             ric_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FRic_Aggregated_2026-02-26.xlsx",
-             div_mar =   "Marine_Eutrophication/EQ_MarineEutrophication_FDiv_Aggregated_2026-02-26.xlsx",
-             eve_mar =   "Marine_Eutrophication/EQ_MarineEutrophication_FEve_Aggregated_2026-02-26.xlsx",
-             ric_mar =   "Marine_Eutrophication/EQ_MarineEutrophication_FRic_Aggregated_2026-02-26.xlsx")
+patterns <- c(
+  climate_change = "Climate_change/CF_climate_change\\.xlsx",
+  div_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FDiv_Aggregated_.*\\.xlsx",
+  eve_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FEve_Aggregated_.*\\.xlsx",
+  ric_fresh = "Freshwater_Eutrophication/EQ_FreshwaterEutrophication_FRic_Aggregated_.*\\.xlsx",
+  div_mar   = "Marine_Eutrophication/EQ_MarineEutrophication_FDiv_Aggregated_.*\\.xlsx",
+  eve_mar   = "Marine_Eutrophication/EQ_MarineEutrophication_FEve_Aggregated_.*\\.xlsx",
+  ric_mar   = "Marine_Eutrophication/EQ_MarineEutrophication_FRic_Aggregated_.*\\.xlsx"
+)
+
+contents <- list.files(path_fun, recursive = TRUE)
+
+files <- vapply(patterns, function(pattern) {
+  matches <- contents[grepl(
+    paste0("^", sub("^.*/", "", pattern), "$"),
+    basename(contents),
+    ignore.case = TRUE
+  )]
+  
+  if (length(matches) != 1L)
+    stop("Expected exactly one matching file for: ", pattern,
+         "\nMatches found: ", length(matches),
+         "\nAvailable files:\n", paste(contents, collapse = "\n"))
+  
+  matches
+}, character(1))
+
 files <- setNames(
   sapply(seq_along(files), function(i) paste0(path_fun, files[[i]])),
   names(files)
