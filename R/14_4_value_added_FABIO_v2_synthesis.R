@@ -777,7 +777,7 @@ build_eu_fill <- function(eu_nama) {
 
 
 # ============================================================================
-# SECTION 3 — National SUT value-added overlays (Canada CAN + Brazil BRA, A & C)
+# SECTION 3 — National SUT value-added overlays (NATIONAL_SUT_SOURCES, A & C)
 # ----------------------------------------------------------------------------
 # For EACH source in NATIONAL_SUT_SOURCES it re-reads
 # each ISIC level of the CURRENT base's COMBINED table from disk, overwrites
@@ -789,7 +789,7 @@ build_eu_fill <- function(eu_nama) {
 # no new functions needed.
 #
 # Each source is a single country whose area is DISJOINT from FSDN's coverage
-# and from every other source here (CAN vs BRA), so there is no FSDN<->source
+# and from every other source here (one country each), so there is no FSDN<->source
 # or source<->source conflict and the order of NATIONAL_SUT_SOURCES is
 # irrelevant: wherever the source script produced a value it overwrites the
 # base.  On the ISIC-A base it also overwrites the OECD-SUT / Eurostat fishing
@@ -822,6 +822,9 @@ build_eu_fill <- function(eu_nama) {
 #     with va_source gaining "CANADA_SUT" / "BRAZIL_SUT" on overwritten rows
 #   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_canada_ISIC-{A,C}.csv
 #   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_brazil_ISIC-{A,C}.csv
+#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_chile_ISIC-{A,C}.csv
+#   ... and likewise _vs_{peru,ecuador,guatemala,costarica,dominicanrep,
+#       elsalvador,nicaragua,colombia}_ISIC-{A,C}.csv
 # ============================================================================
 
 # ── Configuration (national SUT overlays) ────────────────────────────────────
@@ -844,33 +847,37 @@ NATIONAL_SUT_ZERO_KEEP <- TRUE
 #   unit_factor  multiplier taking the source's published unit to whole LCU,
 #                applied BEFORE the FX divide
 #   fx_label     currency pair named in the missing-rate error message
+#   enabled      optional per-source switch (default TRUE). Set FALSE to leave
+#                a country on the base without touching 14_3 or its outputs,
+#                e.g. after reviewing its <base>_vs_<key> diagnostic.
+# Every source has the same layout (three accounts + their total in one unit),
+# so the specs are built by one constructor. `unit` is the unit 14_3 writes,
+# `unit_factor` takes it to whole LCU. Ecuador and El Salvador are dollarised:
+# their SUTs are in USD and the FAOSTAT SLC rate for them is expected to be 1.
+# If 14_3 produced no output for a source (e.g. an optional country whose
+# workbooks are not staged), build_national_sut_overlay() warns and the base
+# keeps that country.
+.national_sut_spec <- function(name, key, va_tag, unit, unit_factor, fx_label, enabled = TRUE)
+  list(name = name, key = key, va_source = paste0(toupper(key), "_SUT"), enabled = enabled,
+       script = "14_3_value_added_FABIO_v2_national_SUTs.R", va_tag = va_tag,
+       account_cols = c(wages   = sprintf("LABOUR [%s]", unit),
+                        capital = sprintf("CAPITAL [%s]", unit),   # incl. mixed income
+                        tls     = sprintf("TLS [%s]", unit)),
+       total_col = sprintf("value_added [%s]", unit),
+       unit_factor = unit_factor, fx_label = fx_label)
+
 NATIONAL_SUT_SOURCES <- list(
-  list(
-    name         = "Canada",
-    key          = "canada",
-    va_source    = "CANADA_SUT",
-    script       = "14_3_value_added_FABIO_v2_national_SUTs.R",
-    va_tag       = "CanadaSUT",   # 14_3 writes FABIOv2_CanadaSUT_value_added_ISIC-<x>
-    account_cols = c(wages   = "LABOUR [1000 CAD]",     # StatCan unit: 1000 CAD
-                     capital = "CAPITAL [1000 CAD]",
-                     tls     = "TLS [1000 CAD]"),
-    total_col    = "value_added [1000 CAD]",
-    unit_factor  = 1000,                                # 1000 CAD -> CAD
-    fx_label     = "CAD/USD"
-  ),
-  list(
-    name         = "Brazil",
-    key          = "brazil",
-    va_source    = "BRAZIL_SUT",
-    script       = "14_3_value_added_FABIO_v2_national_SUTs.R",
-    va_tag       = "BrazilSUT",   # 14_3 writes FABIOv2_BrazilSUT_value_added_ISIC-<x>
-    account_cols = c(wages   = "LABOUR [10^6 BRL]",     # IBGE unit: 10^6 BRL
-                     capital = "CAPITAL [10^6 BRL]",
-                     tls     = "TLS [10^6 BRL]"),
-    total_col    = "value_added [10^6 BRL]",
-    unit_factor  = 1e6,                                 # 10^6 BRL -> BRL
-    fx_label     = "BRL/USD"
-  )
+  .national_sut_spec("Canada",         "canada",       "CanadaSUT",       "1000 CAD", 1e3, "CAD/USD"),
+  .national_sut_spec("Brazil",         "brazil",       "BrazilSUT",       "10^6 BRL", 1e6, "BRL/USD"),
+  .national_sut_spec("Chile",          "chile",        "ChileSUT",        "10^6 CLP", 1e6, "CLP/USD"),
+  .national_sut_spec("Peru",           "peru",         "PeruSUT",         "10^6 PEN", 1e6, "PEN/USD"),
+  .national_sut_spec("Ecuador",        "ecuador",      "EcuadorSUT",      "1000 USD", 1e3, "USD/USD"),
+  .national_sut_spec("Colombia",       "colombia",     "ColombiaSUT",     "10^9 COP", 1e9, "COP/USD"),
+  .national_sut_spec("Guatemala",      "guatemala",    "GuatemalaSUT",    "10^6 GTQ", 1e6, "GTQ/USD"),
+  .national_sut_spec("Costa Rica",     "costarica",    "CostaRicaSUT",    "10^6 CRC", 1e6, "CRC/USD"),
+  .national_sut_spec("Dominican Rep.", "dominicanrep", "DominicanRepSUT", "10^6 DOP", 1e6, "DOP/USD"),
+  .national_sut_spec("El Salvador",    "elsalvador",   "ElSalvadorSUT",   "10^6 USD", 1e6, "USD/USD"),
+  .national_sut_spec("Nicaragua",      "nicaragua",    "NicaraguaSUT",    "10^6 NIO", 1e6, "NIO/USD")
 )
 
 # Per-base, per-source diagnostic path
@@ -1116,8 +1123,8 @@ for (base in BASES) {
   message(sprintf("\nOECD SUT fishing overwrite + Eurostat NAMA fallback + diagnostic complete [%s].",
                   base$label))
   
-  # 3. National SUT overlays (Canada, Brazil), both ISIC levels.
-  for (.spec in NATIONAL_SUT_SOURCES) {
+  # 3. National SUT overlays (every enabled NATIONAL_SUT_SOURCES entry), both ISIC levels.
+  for (.spec in Filter(function(s) !isFALSE(s$enabled), NATIONAL_SUT_SOURCES)) {
     invisible(lapply(ISIC_LEVELS, function(sfx)
       overwrite_national_sut(.spec, sfx, rates_all, base)))
     message(sprintf("\n%s SUT overlay complete [%s] (ISIC-A and ISIC-C).",

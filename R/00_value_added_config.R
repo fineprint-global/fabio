@@ -142,6 +142,65 @@ VA_CAN_NUM_CSV   <- file.path(VA_CAN_SUT_DIR, "cansim_canada_supply_make_numerat
 VA_CAN_DEN_CSV   <- file.path(VA_CAN_SUT_DIR, "cansim_canada_supply_make_denominators.csv")
 VA_CAN_AVAIL_CSV <- file.path(VA_CAN_SUT_DIR, "cansim_canada_avail_years.csv")
 
+# Chile — Banco Central de Chile COU workbooks (111 activities x 176/181
+# products), ONE workbook per year, staged by 00_9 from the bank's statistics
+# server (si3.bcentral.cl) under a uniform name and read by 14_3. OPTIONAL: a
+# missing year / failed stage only drops that year (or Chile) from 14_3.
+#   VA_CHL_ANUARIO_VINTAGE pins the "Anuario de Cuentas Nacionales" folder the
+#   2018-benchmark years (2018+) are taken from. The bank keeps several
+#   vintages of the same year online with different contents, so this is a
+#   deliberate, reviewed pin (as VA_BRA_SUT_MAX_YEAR is for Brazil): raise it
+#   only after checking the new vintage's product/activity lists still match
+#   inst/value_added/concordance_items_chile_sut_fabio.csv.
+VA_CHL_SUT_DIR         <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Chile_SUTs")
+VA_CHL_FILE_FMT        <- "CHL_COU_%d.xlsx"          # staged name, one per year
+VA_CHL_ANUARIO_VINTAGE <- 2025L
+
+# Other national SUT workbooks — all OPTIONAL, staged by 00_9 under the
+# uniform names below (the offices rename / re-vintage their files freely, so
+# the readers in 14_3 never see the source names). Each directory also gets a
+# <ISO3>_manifest.csv (source URL, size, md5, download date).
+VA_PER_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Peru_SUTs")
+VA_PER_COU_FMT      <- "PER_COU_%d.xlsx"      # INEI supply-use table (VA rows)
+VA_PER_MPROD_FMT    <- "PER_MPROD_%d.xlsx"    # INEI Make matrix
+
+VA_ECU_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Ecuador_SUTs")
+VA_ECU_TOU2007_FILE <- "ECU_TOU_base2007.xlsx"   # 2007-2020, supply + use + VA
+VA_ECU_TOU2018_FILE <- "ECU_TOU_base2018.xlsx"   # 2018-...,  supply + use
+VA_ECU_MEI2018_FILE <- "ECU_MEI_base2018.xlsx"   # 2018-...,  VA by industry
+# Release tag of the 2018-benchmark files on the Banco Central del Ecuador
+# server (mcn_tou_<tag>.xlsx / mcn_mei_<tag>.xlsx). A reviewed pin: each new
+# release gets a new file name (the "p" = provisional suffix is not consistent).
+VA_ECU_2018_RELEASE <- "2018_2024p"
+
+VA_GTM_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Guatemala_SUTs")
+VA_GTM_FILE         <- "GTM_COU.xlsx"            # Banguat, all years in one file
+
+VA_DOM_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "DominicanRep_SUTs")
+VA_DOM_FILE_FMT     <- "DOM_COU_%d_%d.xlsx"      # one per reference year: <from>_<to>
+
+VA_CRI_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "CostaRica_SUTs")
+VA_CRI_FILE_FMT     <- "CRI_COU_%d.%s"           # one per year; .xlsx or .xlsm
+VA_SLV_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "ElSalvador_SUTs")
+VA_SLV_FILE         <- "SLV_COU.xlsx"
+VA_NIC_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Nicaragua_SUTs")
+VA_NIC_FILE         <- "NIC_COU.xlsx"
+VA_COL_SUT_DIR      <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Colombia_SUTs")
+VA_COL_FILE         <- "COL_COU.xlsx"            # DANE base 2015, current prices, 2014-...
+# Costa Rica, El Salvador, Nicaragua and Colombia come from the ECLAC/CEPAL repository of
+# supply-use tables. The archives are PINNED by name (a reviewed list, in the
+# order they are unpacked: a later archive overrides an earlier one for the
+# same year). 00_9 reports archives in the repository index that are newer
+# than these so you see when to review the pin.
+VA_CEPAL_ARCHIVES <- list(
+  CRI = c("CRI_COU_2012_2018.zip", "CRI_COU_2017_2020.zip", "CRI_COU_2021.zip"),
+  SLV = "SLV_COU_2005_2023.zip",
+  NIC = "NIC_COU_2006_2020.zip",
+  COL = "COL_COU_2014_2024.zip")
+# Archives the "newer archive" report should stay quiet about:
+# CRI_COU_2022.zip holds only the symmetric 163x163 input-output table.
+VA_CEPAL_IGNORE <- "CRI_COU_2022.zip"
+
 # OECD SUT (table T1600) and Eurostat NAMA (nama_10_a64) — optional 14_4 overlays.
 # (These two basenames were previously duplicated AGAIN as OECD_SUT_STAGED_FILE /
 #  EU_NAMA_STAGED_FILE in 00_value_added_helpers.R; those are now gone and the
@@ -156,6 +215,7 @@ VA_CONC_GLORIA_ITEMS <- file.path(VA_CONCORDANCE_DIR, "concordance_items_gloria_
 # Canada SUT item concordance: read by BOTH 00_9 (to scope the cansim staging
 # slices) and 14_3 (the reader), so it is named here. Brazil's SUT concordance
 # is read only by 14_3 and stays local in that script per the rule above.
+# The SUT concordances of the other workbook sources are likewise local to 14_3.
 VA_CONC_CANADA_SUT   <- file.path(VA_CONCORDANCE_DIR, "concordance_items_canada_sut_fabio.csv")
 
 # -- FABIO core data + utilities (now in-repo, under FABIO_ROOT) --------------

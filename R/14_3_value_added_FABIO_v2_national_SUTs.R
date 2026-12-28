@@ -1,5 +1,7 @@
 # ==============================================================================
 # FABIOv2 Value-Added from national Supply & Use Tables — Canada + Brazil
+#                                  + Chile, Peru, Ecuador, Colombia, Guatemala,
+#                Costa Rica, Dominican Republic, El Salvador, Nicaragua
 #                                                          (ISIC-A + ISIC-C)
 #
 #   Both conversions are the value-added row of the INDUSTRY TECHNOLOGY
@@ -30,17 +32,17 @@
 #   CAN  LABOUR  = Wages and salaries + Employers' social contributions
 #        CAPITAL = Gross operating surplus + Gross mixed income
 #        TLS     = Taxes on production − Subsidies on production
-#   BRA  LABOUR  = Remunerações
-#        CAPITAL = Excedente operacional bruto e rendimento misto bruto
-#        TLS     = Outros impostos sobre a produção + Outros subsídios à produção
-#               (IBGE stores subsidies NEGATIVE, so both TLS rows are added as-is)
+#   The workbook sources (BRA, CHL, PER, ECU, COL, GTM, CRI, DOM, SLV, NIC)
+#   build the same three accounts; their source rows are documented with each
+#   reader in R/14_3_national_SUT_readers.R.
 #
 # Output VA is carried in each SOURCE's units, as three columns
 # CAPITAL/LABOUR/TLS plus their row-wise sum `value_added`:
-#   CAN  [1000 CAD]            BRA  [10^6 BRL]
+#   CAN  [1000 CAD];  workbook sources: the unit in each COUNTRY_CONFIG entry
+#   (e.g. BRA [10^6 BRL], CHL [10^6 CLP])
 #
 # Outputs (per country × ISIC level), all under OUTPUT_DIR:
-#   FABIOv2_<tag>_value_added_ISIC-{A,C}.rds / .csv          (<tag>=CanadaSUT|BrazilSUT)
+#   FABIOv2_<tag>_value_added_ISIC-{A,C}.rds / .csv          (<tag> = source_tag, e.g. CanadaSUT)
 #   diagnostics/FABIOv2_<tag>_phys_intensity_winsor_ISIC-{A,C}.csv
 #   diagnostics/FABIOv2_<tag>_va_reconciliation_ISIC-{A,C}.csv
 #   diagnostics/FABIOv2_<tag>_make_share_leakage.csv  (per-unit s_i; agnostic to ISIC level)
@@ -782,284 +784,12 @@ build_product_va_canada <- function(cfg, item_conc_a, item_conc_c, conc_all) {
 
 
 # ============================================================================
-# BRAZIL FRONT HALF — IBGE TRU workbooks (pure reader of files staged by 00_9)
+# WORKBOOK SOURCES — every country except Canada
 # ============================================================================
-#
-# Reads one pair of .xls files per year from BRA_SUT_DIR:
-#   68_tab1_<year>.xls  (Recursos / Supply) → sheet "producao"  (Make matrix)
-#   68_tab2_<year>.xls  (Usos    / Use)     → sheet "VA"        (VA by activity)
-# Activity VA → product VA via the Make-share (Model B) allocation.
-#
-# BRA_SUT_DIR holds the IBGE nivel-68 .xls pairs staged by
-# R/00_9_prep_value_added.R (which downloads + unzips IBGE's archive). This
-# builder is a pure path-based reader; it does no network access.
-
-# ── Brazil config ────────────────────────────────────────────────────────────
-# BRA_SUT_DIR and the .xls filename templates are the shared producer/consumer
-# contract with R/00_9_prep_value_added.R, so they are defined ONCE in
-# R/00_value_added_config.R — do NOT hard-code them here. The concordance, sheet
-# names and VA labels below are private to this reader.
-BRA_CONC_PATH       <- file.path(VA_CONCORDANCE_DIR, "concordance_items_brazil_sut_fabio.csv")
-BRA_SUT_DIR         <- VA_BRA_SUT_DIR
-BRA_SUPPLY_FILE_FMT <- VA_BRA_SUPPLY_FILE_FMT
-BRA_USE_FILE_FMT    <- VA_BRA_USE_FILE_FMT
-BRA_SUPPLY_SHEET    <- "producao"            # Make matrix (product x activity)
-BRA_USE_SHEET       <- "VA"                  # value-added by activity
-
-# IBGE VA component labels (column A of the "VA" sheet; PARENT rows only).
-BRA_LABOUR_LABELS  <- c("Remunera\u00e7\u00f5es")                                  # Remunerações
-BRA_CAPITAL_LABELS <- c("Excedente operacional bruto e rendimento misto bruto")
-BRA_TLS_POS_LABELS <- c("Outros impostos sobre a produ\u00e7\u00e3o")              # Outros impostos sobre a produção
-BRA_TLS_NEG_LABELS <- c("Outros subs\u00eddios \u00e0 produ\u00e7\u00e3o")         # Outros subsídios à produção
-# IBGE stores subsidies NEGATIVE → both TLS rows are added as-is (sign +1).
-BRA_TLS_SUBSIDY_SIGN <- 1
-# Gross-output row label in the "VA" sheet (Make-share denominator cross-check).
-BRA_OUTPUT_ROW_LABEL <- "Valor da produ\u00e7\u00e3o"                              # Valor da produção
-
-#' Leading code token of a header cell (text before the first line break, trimmed).
-lead_token <- function(x) trimws(sub("[\r\n].*$", "", as.character(x)))
-
-#' Collapse internal whitespace and trim — robust label matching (e.g. "Soja  em grão").
-norm_label <- function(x) trimws(gsub("[[:space:]]+", " ", as.character(x)))
-
-resolve_sheet <- function(path, want) {
-  sh  <- readxl::excel_sheets(path)
-  hit <- sh[tolower(trimws(sh)) == tolower(trimws(want))]
-  if (length(hit) == 0L)
-    stop("Workbook ", basename(path), " has no sheet matching '", want,
-         "'.  Sheets present: ", paste(sh, collapse = ", "))
-  hit[1L]
-}
-
-read_sheet_matrix <- function(path, sheet) {
-  df <- suppressMessages(readxl::read_excel(
-    path, sheet = sheet, col_names = FALSE,
-    col_types = "text", .name_repair = "minimal"))
-  as.matrix(df)
-}
-
-#' Locate the activity HEADER row (most n-digit activity codes); ndigit = 4 for IBGE.
-find_activity_header <- function(mat, ndigit = 4L) {
-  pat    <- sprintf("^[0-9]{%d}$", ndigit)
-  counts <- apply(mat, 1L, function(r) sum(grepl(pat, lead_token(r)), na.rm = TRUE))
-  hrow   <- which.max(counts)
-  if (length(hrow) == 0L || counts[hrow] < 5L)
-    stop("Could not locate the activity header row (expected many ", ndigit,
-         "-digit codes in one row).")
-  codes <- lead_token(mat[hrow, ])
-  cols  <- which(grepl(pat, codes))
-  list(row = as.integer(hrow), cols = cols, codes = codes[cols])
-}
-
-#' Locate the product-code column (most n-digit product codes); ndigit = 5 for IBGE.
-find_code_col <- function(mat, ndigit = 5L) {
-  pat    <- sprintf("^[0-9]{%d}$", ndigit)
-  counts <- apply(mat, 2L, function(cc) sum(grepl(pat, lead_token(cc)), na.rm = TRUE))
-  cc     <- which.max(counts)
-  if (length(cc) == 0L || counts[cc] < 5L)
-    stop("Could not locate the product-code column (expected many ", ndigit,
-         "-digit codes in one column).")
-  as.integer(cc)
-}
-
-#' Read VA-by-activity from one year's "VA" (Use) workbook → (activity_code,
-#' va_account, year, va_value) in 10^6 BRL; attr "output" = gross-output row.
-read_va_by_activity <- function(use_path, year) {
-  sheet <- resolve_sheet(use_path, BRA_USE_SHEET)
-  mat   <- read_sheet_matrix(use_path, sheet)
-  hdr   <- find_activity_header(mat, 4L)
-  colA  <- norm_label(mat[, 1L])
-  numv  <- function(v) suppressWarnings(as.numeric(v))
-  
-  acct_spec <- list(
-    list(acct = "LABOUR",  labels = BRA_LABOUR_LABELS,  sign = 1),
-    list(acct = "CAPITAL", labels = BRA_CAPITAL_LABELS, sign = 1),
-    list(acct = "TLS",     labels = BRA_TLS_POS_LABELS, sign = 1),
-    list(acct = "TLS",     labels = BRA_TLS_NEG_LABELS, sign = BRA_TLS_SUBSIDY_SIGN))
-  
-  found  <- character(0); pieces <- list(); subsidy_vals <- numeric(0)
-  for (sp in acct_spec) {
-    targets <- norm_label(sp$labels)
-    rws <- which(colA %in% targets)
-    if (length(rws) == 0L) next
-    found <- c(found, targets[targets %in% colA[rws]])
-    vals  <- numv(mat[rws, hdr$cols, drop = FALSE])
-    vals  <- matrix(vals, nrow = length(rws))
-    peract <- colSums(vals, na.rm = TRUE) * sp$sign
-    if (identical(sp$labels, BRA_TLS_NEG_LABELS)) subsidy_vals <- peract
-    pieces[[length(pieces) + 1L]] <- data.table(
-      activity_code = hdr$codes, va_account = sp$acct,
-      year = as.integer(year), va_value = peract)
-  }
-  
-  expect <- norm_label(c(BRA_LABOUR_LABELS, BRA_CAPITAL_LABELS,
-                         BRA_TLS_POS_LABELS, BRA_TLS_NEG_LABELS))
-  missing_lab <- setdiff(expect, unique(found))
-  if (length(missing_lab) > 0L)
-    warning(sprintf("[%d] VA component label(s) NOT found in sheet '%s' ", year, sheet),
-            "(check spelling in the config block): ", paste(missing_lab, collapse = " | "))
-  
-  if (length(subsidy_vals) > 0L && BRA_TLS_SUBSIDY_SIGN == 1 &&
-      any(subsidy_vals > 0, na.rm = TRUE))
-    warning(sprintf("[%d] 'Outros subsidios a producao' has POSITIVE values after adding ", year),
-            "as-is — IBGE usually stores subsidies negative.  If your vintage stores ",
-            "them positive, set BRA_TLS_SUBSIDY_SIGN <- -1.")
-  
-  va_long <- rbindlist(pieces, use.names = TRUE)
-  va_long <- va_long[, .(va_value = sum(va_value, na.rm = TRUE)),
-                     by = .(activity_code, va_account, year)]
-  
-  orow <- which(colA %in% norm_label(BRA_OUTPUT_ROW_LABEL))
-  if (length(orow) >= 1L) {
-    ov <- numv(mat[orow[1L], hdr$cols])
-    attr(va_long, "output") <- data.table(
-      activity_code = hdr$codes, year = as.integer(year), va_output = ov)
-  }
-  va_long
-}
-
-#' Read the Make matrix from one year's "producao" (Supply) workbook → LONG
-#' (sut_item_code, activity_code, year, sup_val) in 10^6 BRL over all products.
-read_make_matrix <- function(supply_path, year) {
-  sheet  <- resolve_sheet(supply_path, BRA_SUPPLY_SHEET)
-  mat    <- read_sheet_matrix(supply_path, sheet)
-  hdr    <- find_activity_header(mat, 4L)
-  pcol   <- find_code_col(mat, 5L)
-  codeA  <- lead_token(mat[, pcol])
-  codeA  <- ifelse(grepl("^[0-9]{4}$", codeA), paste0("0", codeA), codeA)  # repair lost leading zero
-  prows  <- which(grepl("^[0-9]{5}$", codeA))
-  numv   <- function(v) suppressWarnings(as.numeric(v))
-  
-  vals <- numv(mat[prows, hdr$cols, drop = FALSE])
-  vals <- matrix(vals, nrow = length(prows),
-                 dimnames = list(codeA[prows], hdr$codes))
-  long <- as.data.table(as.data.frame(as.table(vals)))
-  setnames(long, c("sut_item_code", "activity_code", "sup_val"))
-  long[, `:=`(sut_item_code = as.character(sut_item_code),
-              activity_code = as.character(activity_code),
-              sup_val       = as.numeric(sup_val),
-              year          = as.integer(year))]
-  long[is.finite(sup_val) & sup_val != 0]
-}
-
-#' Per-activity gross output = Make-matrix column sum over leaf products.
-compute_activity_output <- function(make_long) {
-  ind_out <- make_long[, .(ind_output = sum(sup_val, na.rm = TRUE)),
-                       by = .(activity_code, year)]
-  chk <- merge(
-    make_long[, .(maxprod = max(sup_val, na.rm = TRUE)), by = .(activity_code, year)],
-    ind_out, by = c("activity_code", "year"))
-  n_diag <- chk[ind_output > 0 & maxprod / ind_output > 0.95, .N]
-  message(sprintf(
-    "  Make matrix near-diagonal: %d / %d activity\u00d7year columns are >95%% one product (expected for IBGE).",
-    n_diag, nrow(chk)))
-  ind_out
-}
-
-#' Make-share allocation (Model B): VA_product = Σ_activities VA_activity ×
-#' Make[p,i] / ActivityOutput[i].
-allocate_va_brazil <- function(va_ind, sup_prep, ind_out) {
-  shares <- merge(sup_prep, ind_out, by = c("activity_code", "year"))
-  shares[, make_share := fifelse(ind_output > 0, sup_val / ind_output, 0)]
-  alloc <- merge(va_ind, shares, by = c("activity_code", "year"), allow.cartesian = TRUE)
-  alloc[, va_share := va_value * make_share]
-  va_prod <- alloc[, .(va_value = sum(va_share, na.rm = TRUE)),
-                   by = .(sut_item_code, va_account, year)]
-  va_prod[va_value != 0 | va_account %in% VA_ACCOUNTS]
-}
-
-# ── Brazil builder: concordances + cfg in, (va_prod_all, use_years) out ──────
-build_product_va_brazil <- function(cfg, item_conc_a, item_conc_c, conc_all) {
-  if (!requireNamespace("readxl", quietly = TRUE))
-    stop("Package 'readxl' is required for the Brazil front half but is not installed.")
-  
-  # F1. Brazil SUT .xls pairs are staged by R/00_9_prep_value_added.R; this
-  #     builder is a pure reader (F2 errors clearly if a year pair is missing).
-  
-  # F2. Locate per-year workbook pairs; keep only years whose BOTH files exist.
-  year_files <- lapply(cfg$years, function(y) list(
-    year   = y,
-    supply = file.path(BRA_SUT_DIR, sprintf(BRA_SUPPLY_FILE_FMT, y)),
-    use    = file.path(BRA_SUT_DIR, sprintf(BRA_USE_FILE_FMT,    y))))
-  present   <- Filter(function(f) file.exists(f$supply) && file.exists(f$use), year_files)
-  use_years <- sort(vapply(present, function(f) f$year, integer(1)))
-  missing_y <- setdiff(cfg$years, use_years)
-  if (length(use_years) == 0L)
-    stop("No year has BOTH '", BRA_SUPPLY_FILE_FMT, "' and '", BRA_USE_FILE_FMT,
-         "' present in '", BRA_SUT_DIR, "'.  Check BRA_SUT_DIR / the filename templates.")
-  if (length(missing_y) > 0L)
-    message(sprintf("  Note: %d requested year(s) missing a workbook pair (skipped): %s",
-                    length(missing_y), paste(missing_y, collapse = ", ")))
-  message(sprintf("  Reading %d year(s): %s.",
-                  length(use_years), paste(range(use_years), collapse = "\u2013")))
-  
-  # F3. Read VA-by-activity and the Make matrix for each available year.
-  message("Reading IBGE SUT workbooks (VA by activity + Make matrix) ...")
-  va_ind_list <- vector("list", length(present))
-  make_list   <- vector("list", length(present))
-  for (k in seq_along(present)) {
-    f <- present[[k]]
-    message(sprintf("  [%d] %s  +  %s", f$year, basename(f$use), basename(f$supply)))
-    va_long  <- read_va_by_activity(f$use, f$year)
-    make_lng <- read_make_matrix(f$supply, f$year)
-    
-    ocheck <- attr(va_long, "output")
-    if (!is.null(ocheck)) {
-      cs <- make_lng[, .(make_colsum = sum(sup_val, na.rm = TRUE)),
-                     by = .(activity_code, year)]
-      cmp <- merge(cs, ocheck, by = c("activity_code", "year"))
-      bad <- cmp[is.finite(va_output) & va_output > 0 &
-                   abs(make_colsum - va_output) / va_output > 0.01]
-      if (nrow(bad) > 0L)
-        message(sprintf(
-          "    Note: %d activity column(s) differ >1%% between Make col-sum and ", nrow(bad)),
-          "'Valor da producao' — usually fine (rounding), inspect if large.")
-    }
-    va_ind_list[[k]] <- va_long[, .(activity_code, va_account, year, va_value)]
-    make_list[[k]]   <- make_lng
-  }
-  va_ind    <- rbindlist(va_ind_list, use.names = TRUE)
-  make_long <- rbindlist(make_list,   use.names = TRUE)
-  message(sprintf("  %d activity x account x year VA rows; accounts: %s.",
-                  nrow(va_ind), paste(sort(unique(va_ind$va_account)), collapse = ", ")))
-  
-  # F4. Activity → product VA via Make shares.
-  sup_prep <- make_long[sut_item_code %in% conc_all$sut_item_code,
-                        .(activity_code, sut_item_code, year, sup_val)]
-  ind_out  <- compute_activity_output(make_long)
-  
-  message("Allocating activity VA to products via Make shares (Model B) ...")
-  va_prod_all <- allocate_va_brazil(va_ind, sup_prep, ind_out)
-  message(sprintf("  %d product x account x year VA rows (%d BRA products covered).",
-                  nrow(va_prod_all), uniqueN(va_prod_all$sut_item_code)))
-  
-  # Model-B invariant check (allocate to ALL products): Σ_p VA_p == Σ_i VA_i.
-  sup_full    <- make_long[, .(activity_code, sut_item_code, year, sup_val)]
-  va_prod_chk <- allocate_va_brazil(va_ind, sup_full, ind_out)
-  tot_act  <- va_ind[,      sum(va_value, na.rm = TRUE)]
-  tot_full <- va_prod_chk[, sum(va_value, na.rm = TRUE)]
-  message(sprintf(
-    "  Model-B invariant (allocate to ALL products): activity \u03a3 = %.6e ; product \u03a3 = %.6e  (%.4f%% diff \u2014 expect ~0).",
-    tot_act, tot_full,
-    if (tot_act != 0) 100 * (tot_full - tot_act) / abs(tot_act) else NA_real_))
-  tot_conc <- va_prod_all[, sum(va_value, na.rm = TRUE)]
-  message(sprintf(
-    "  Agri-food coverage: concordance products carry %.6e of %.6e total VA (%.1f%% of the economy).",
-    tot_conc, tot_act, if (tot_act != 0) 100 * tot_conc / tot_act else NA_real_))
-  rm(sup_full, va_prod_chk)
-  
-  # Per-activity leakage s_i = in-scope output / total output (header note).
-  write_make_share_leakage(
-    make_share_leakage(va_ind, sup_prep, ind_out, "activity_code"),
-    cfg$source_tag, "activity")
-  
-  unmatched <- setdiff(conc_all$sut_item_code, unique(va_prod_all$sut_item_code))
-  if (length(unmatched) > 0L)
-    message(sprintf("  %d concordance BRA product(s) received NO VA (no Make/VA match): %s",
-                    length(unmatched), paste(unmatched, collapse = ", ")))
-  
-  list(va_prod_all = va_prod_all, use_years = use_years)
-}
+# Their readers and the generic workbook builder (Model-B allocation included)
+# live in their own file, so this script stays the shared back half, the
+# Canada front half, the registry and the driver.
+source("R/14_3_national_SUT_readers.R")
 
 
 # ============================================================================
@@ -1078,24 +808,51 @@ COUNTRY_CONFIG <- list(
     conc_code   = "CAN_SUT_code",
     conc_item   = "CAN_SUT_item",
     builder     = build_product_va_canada
-  ),
-  BRA = list(
-    iso3        = "BRA",
-    # Lower bound follows FABIO (VA_KEEP_YEARS); upper bound is the last year
-    # Brazil publishes a national SUT (VA_BRA_SUT_MAX_YEAR, an upstream data
-    # fact, not derivable from FABIO). The builder additionally self-trims to
-    # years whose workbook pair is present on disk.
-    years       = min(VA_KEEP_YEARS):VA_BRA_SUT_MAX_YEAR,
-    unit_suffix = " [10^6 BRL]",
-    src_abbr    = "bra",
-    source_tag  = "BrazilSUT",
-    source_name = "Brazil-SUT",
-    conc_path   = BRA_CONC_PATH,
-    conc_code   = "BRA_SUT_code",
-    conc_item   = "BRA_SUT_item",
-    builder     = build_product_va_brazil
   )
 )
+
+# The workbook sources (readers in R/14_3_national_SUT_readers.R) differ only
+# in name, unit and reader, so their entries are built by one constructor.
+# Their concordances are read only here, so the paths stay local
+# (inst/value_added/concordance_items_<name>_sut_fabio.csv).
+#   optional = TRUE   skipped with a warning if not staged or unreadable
+#   optional = FALSE  a failure stops the run (Brazil)
+workbook_country_config <- function(iso3, name, unit, index, read_year,
+                                    years = VA_KEEP_YEARS, optional = TRUE) {
+  list(
+    iso3        = iso3,
+    years       = years,           # builder self-trims to the staged workbooks
+    unit_suffix = sprintf(" [%s]", unit),
+    src_abbr    = tolower(iso3),
+    source_tag  = paste0(name, "SUT"),
+    source_name = paste0(name, "-SUT"),
+    conc_path   = file.path(VA_CONCORDANCE_DIR,
+                            sprintf("concordance_items_%s_sut_fabio.csv", tolower(name))),
+    conc_code   = paste0(iso3, "_SUT_code"),
+    conc_item   = paste0(iso3, "_SUT_item"),
+    builder     = build_product_va_workbook,
+    index       = index,
+    read_year   = read_year,
+    optional    = optional
+  )
+}
+
+COUNTRY_CONFIG <- c(COUNTRY_CONFIG, list(
+  # Brazil: lower bound follows FABIO; the upper bound is the reviewed ceiling
+  # VA_BRA_SUT_MAX_YEAR (an upstream data fact, not derivable from FABIO).
+  BRA = workbook_country_config("BRA", "Brazil",       "10^6 BRL", index_bra, read_bra_year,
+                                years = min(VA_KEEP_YEARS):VA_BRA_SUT_MAX_YEAR,
+                                optional = FALSE),
+  CHL = workbook_country_config("CHL", "Chile",        "10^6 CLP", index_chl, read_chl_year),
+  PER = workbook_country_config("PER", "Peru",         "10^6 PEN", index_per, read_peru_year),
+  ECU = workbook_country_config("ECU", "Ecuador",      "1000 USD", index_ecu, read_ecu_year),
+  COL = workbook_country_config("COL", "Colombia",     "10^9 COP", index_col, read_col_year),
+  GTM = workbook_country_config("GTM", "Guatemala",    "10^6 GTQ", index_gtm, sna_reader("GTM")),
+  CRI = workbook_country_config("CRI", "CostaRica",    "10^6 CRC", index_cri, sna_reader("CRI")),
+  DOM = workbook_country_config("DOM", "DominicanRep", "10^6 DOP", index_dom, sna_reader("DOM")),
+  SLV = workbook_country_config("SLV", "ElSalvador",   "10^6 USD", index_slv, sna_reader("SLV")),
+  NIC = workbook_country_config("NIC", "Nicaragua",    "10^6 NIO", index_nic, sna_reader("NIC"))
+))
 
 run_country <- function(iso3) {
   cfg <- COUNTRY_CONFIG[[iso3]]
@@ -1107,6 +864,11 @@ run_country <- function(iso3) {
   message(RULE2)
   
   # F1. Concordances per ISIC level.
+  if (isTRUE(cfg$optional) && !file.exists(cfg$conc_path)) {
+    warning(sprintf("%s skipped \u2014 concordance not found: %s",
+                    cfg$source_name, cfg$conc_path), immediate. = TRUE, call. = FALSE)
+    return(invisible(NULL))
+  }
   message(sprintf("Loading %s \u2194 FABIO item concordance ...", cfg$source_name))
   item_conc_a <- load_item_conc(cfg$conc_path, "A", cfg$conc_code, cfg$conc_item, out_code = "sut_item_code", out_item = "sut_item")
   item_conc_c <- load_item_conc(cfg$conc_path, "C", cfg$conc_code, cfg$conc_item, out_code = "sut_item_code", out_item = "sut_item")
@@ -1127,7 +889,20 @@ run_country <- function(iso3) {
   conc_all <- unique(rbindlist(list(item_conc_a, item_conc_c))[, .(sut_item_code, sut_item)])
   
   # FRONT HALF (country-specific) → canonical product VA + the years we have.
-  fh          <- cfg$builder(cfg, item_conc_a, item_conc_c, conc_all)
+  # OPTIONAL sources (cfg$optional) are skipped with a warning when their
+  # workbooks are not staged or cannot be read; REQUIRED ones stop the run.
+  fh <- if (isTRUE(cfg$optional)) {
+    tryCatch(cfg$builder(cfg, item_conc_a, item_conc_c, conc_all),
+             error = function(e) {
+               warning(sprintf("%s skipped \u2014 front half failed: %s",
+                               cfg$source_name, conditionMessage(e)),
+                       immediate. = TRUE, call. = FALSE)
+               NULL
+             })
+  } else {
+    cfg$builder(cfg, item_conc_a, item_conc_c, conc_all)
+  }
+  if (is.null(fh)) return(invisible(NULL))
   va_prod_all <- fh$va_prod_all
   use_years   <- fh$use_years
   
@@ -1190,7 +965,12 @@ run_country <- function(iso3) {
 # RUN
 # ============================================================================
 
-COUNTRIES_TO_RUN <- c("CAN", "BRA")   # edit to run a single country
+# Edit to run a single country. A value already defined by the caller is kept,
+# so a test harness can set COUNTRIES_TO_RUN <- character(0) before sourcing
+# this file to load the functions without running anything.
+if (!exists("COUNTRIES_TO_RUN", inherits = FALSE))
+  COUNTRIES_TO_RUN <- c("CAN", "BRA",
+                        "CHL", "PER", "ECU", "GTM", "CRI", "DOM", "SLV", "NIC", "COL")
 
 results <- list()
 for (.iso in COUNTRIES_TO_RUN) results[[.iso]] <- run_country(.iso)
