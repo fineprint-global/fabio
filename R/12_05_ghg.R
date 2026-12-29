@@ -362,7 +362,7 @@ energy_emissions_FAO <- energy_emissions_FAO[sector != "Forestry"]
 
 # From the resulting adjusted FAO totals, this step performs a Value-Added allocation of emissions to items
 # This encodes the assumption that capital- and labour VA intensive items will be associated with higher energy use
-# Since only ISIC-A (primary production) value added accounts are used, this ensures only primary production receives on-farm energy use (might include some non-primary FABIO items such as Butter and Wool, as their raw variants are directly attributed to farms in ISIC-A)
+# Since only the value added of ISIC-A (primary production) items is used, this ensures only primary production receives on-farm energy use (V also carries the ISIC-C manufacturing value added of processed items such as oils, sugar and meat, which must not receive any)
 
 # get value added matrices
 V_list <- readRDS("/mnt/nfs_fineprint/tmp/fabio/v2/V.rds")
@@ -398,23 +398,23 @@ va_cbs <- merge(va_cbs, regions, by.x = "region", by.y = "iso3c")
 # renames and column selection
 va_cbs$area_code <- va_cbs$code
 va_cbs$item_code_cbs <- va_cbs$item_code
-va_cbs <- va_cbs %>% select(area_code, year, region, comm_code, item_code_cbs,
-                    VA_wages_isic_a_gloria, VA_capital_isic_a_gloria,
-                    VA_wages_isic_a_exiobase, VA_capital_isic_a_exiobase)
+va_cbs <- va_cbs %>% select(area_code, year, region, comm_code, item_code_cbs, ISIC,
+                            VA_wages_gloria, VA_capital_gloria,
+                            VA_wages_exiobase, VA_capital_exiobase)
 
-# calculate Value Added figures for ISIC A sector, omitting tls (tax less subsidy), as only positive value added elements are considered for the split
+# calculate Value Added figures for ISIC A items (0 for all others), omitting tls (tax less subsidy), as only positive value added elements are considered for the split
 va_cbs[, `:=`(
-  VA_base_isic_a_exiobase = VA_capital_isic_a_exiobase + VA_wages_isic_a_exiobase,
-  VA_base_isic_a_gloria   = VA_capital_isic_a_gloria   + VA_wages_isic_a_gloria
+  VA_base_exiobase = fifelse(ISIC %in% "A", VA_capital_exiobase + VA_wages_exiobase, 0),
+  VA_base_gloria   = fifelse(ISIC %in% "A", VA_capital_gloria   + VA_wages_gloria,   0)
 )]
 
 # negative VA values can arise in the source data. For the purposes of the share split, they can be excluded
-va_cbs[VA_base_isic_a_exiobase < 0 | VA_base_isic_a_gloria < 0,
+va_cbs[VA_base_exiobase < 0 | VA_base_gloria < 0,
        .N, by = year]
-va_cbs[VA_base_isic_a_exiobase < 0, VA_base_isic_a_exiobase := 0]
-va_cbs[VA_base_isic_a_gloria < 0, VA_base_isic_a_gloria := 0]
+va_cbs[VA_base_exiobase < 0, VA_base_exiobase := 0]
+va_cbs[VA_base_gloria < 0, VA_base_gloria := 0]
 
-va_cbs <- va_cbs[, c("area_code", "year", "item_code_cbs", "VA_base_isic_a_exiobase")]
+va_cbs <- va_cbs[, c("area_code", "year", "item_code_cbs", "VA_base_exiobase")]
 
 # va_cbs is aggregated value added data (CBS level, 123 items), enriched with auxiliary sources and error-checked in the value added extensions. 
 # Where one CBS item maps to multiple SUA items, the VA totals are disaggregated by estimated domestic VA where available.
@@ -452,8 +452,8 @@ va_allocation_shares <- CJ(
 
 # add VA estimates to use in disaggregation where possible
 va_allocation_shares <- merge(va_allocation_shares, additional_va_estimates[, c("area_code", "year", "item_code_sua", "VA_estimate")], 
-      by = c("area_code", "year", "item_code_sua"),
-      all.x = T, sort = F)
+                              by = c("area_code", "year", "item_code_sua"),
+                              all.x = T, sort = F)
 
 # Compute share of each SUA item within its CBS group (for each area, year, and CBS item)
 # this calculation treats NAs as 0, and applies a 1/n split where no processing data is available. This will usually be the case for products with no domestic production, and is done for completeness.
@@ -472,18 +472,18 @@ va_allocation_shares <- va_allocation_shares[, c("area_code", "year", "item_code
 va_sua <- merge(va_allocation_shares, va_cbs, by = c("area_code", "year", "item_code_cbs"), all.x = T, sort = F)
 
 # disaggregate VA for items where one CBS code matches multiple SUA codes
-va_sua$VA_base_isic_a_exiobase <- va_sua$VA_base_isic_a_exiobase * va_sua$share_within_group
+va_sua$VA_base_exiobase <- va_sua$VA_base_exiobase * va_sua$share_within_group
 
 # calculate final attribution shares for emissions
 # note that this is a separate step: first, CBS items were disaggregated to SUA; now, SUA items are used to disaggregate emissions totals for the final on-farm energy use
 va_sua[
-  , VA_attribution_share := VA_base_isic_a_exiobase / sum(VA_base_isic_a_exiobase, na.rm = TRUE)
+  , VA_attribution_share := VA_base_exiobase / sum(VA_base_exiobase, na.rm = TRUE)
   , by = .(area_code, year)
 ]
 
 # rename and select appropriate cols
 va_sua[, item_code := item_code_sua]
-va_sua <- va_sua[, c("area_code", "year", "item_code", "VA_base_isic_a_exiobase", "VA_attribution_share")]
+va_sua <- va_sua[, c("area_code", "year", "item_code", "VA_base_exiobase", "VA_attribution_share")]
 
 # check: each region's shares should sum to 1, making sure that all emissions get assigned correctly 
 stopifnot(va_sua[, .(total = sum(VA_attribution_share, na.rm = TRUE)), by = area_code][, all(abs(total - length(years)) < 1e-6)])
@@ -702,12 +702,12 @@ va_sua[, value_sans_meat := 0]
 va_sua <- merge(va_sua, items[,c("item_code", "comm_group")], by = "item_code")
 va_sua[
   comm_group %in% c("vegetal products"), 
-  value_sans_meat := VA_base_isic_a_exiobase
+  value_sans_meat := VA_base_exiobase
 ]
 
 # calculate weights for pesticides
 va_sua[, total_sans_meat := sum(value_sans_meat, na.rm = TRUE), 
-              by = .(area_code, year)]
+       by = .(area_code, year)]
 va_sua[, VA_attribution_share_sans_meat := fifelse(
   total_sans_meat > 0,
   value_sans_meat / total_sans_meat,
