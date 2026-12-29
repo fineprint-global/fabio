@@ -29,7 +29,7 @@
 #     <output_dir>/v_labels.csv the twelve matching label rows, in V's row order.
 #
 # Value added ships as its own V block, independent of the E extensions compiled
-# by 15_extensions_main.R. Label source: inst/v_labels_initial.csv must contain
+# by 12_10_extensions_main.R. Label source: inst/v_labels_initial.csv must contain
 # exactly the twelve rows above.
 # ==============================================================================
 
@@ -67,7 +67,7 @@ if (length(.requested) == 0L) {
 }
 
 # Where the COMBINED outputs live.  Defaults to the in-repo stage-2 output dir
-# (output/value_added) defined in R/00_value_added_config.R, which is exactly
+# (data/value_added) defined in R/00_value_added_config.R, which is exactly
 # where 14_4_value_added_FABIO_v2_synthesis.R writes them.  Override with the
 # VA_COMBINED_DIR env var if the files live elsewhere.
 VA_COMBINED_DIR <- Sys.getenv(

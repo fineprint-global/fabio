@@ -76,7 +76,7 @@ source("R/14_1_value_added_FABIO_v2_MRIOTs.R"); rm(list = ls()); gc()
 source("R/14_2_value_added_FABIO_v2_FSDN.R"); rm(list = ls()); gc()
 source("R/14_3_value_added_FABIO_v2_national_SUTs.R"); rm(list = ls()); gc()
 source("R/14_4_value_added_FABIO_v2_synthesis.R"); rm(list = ls()); gc()
-#   last mile -> six CBS value-added extensions in data/extensions/cbs/
+#   last mile -> the value-added block V.rds + v_labels.csv (twelve strands) in output_dir
 source("R/14_5_value_added_extensions.R"); rm(list = ls()); gc()
 
 # Prepare env. extensions ------------------------------------------------
