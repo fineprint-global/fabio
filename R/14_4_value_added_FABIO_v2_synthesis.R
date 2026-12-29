@@ -46,8 +46,8 @@
 # for both ISIC levels, for both bases.
 #
 # Outputs (per base, per ISIC level; <TAG> = "GLORIA_" or "EXIOBASE_"):
-#   <OUTPUT_DIR>/FABIOv2_COMBINED_<TAG>value_added_ISIC-{A,C}.rds / .csv
-#   <OUTPUT_DIR>/diagnostics/FABIOv2_COMBINED_<TAG><base>_vs_fsdn_ISIC-{A,C}.csv
+#   <OUTPUT_DIR>/FABIOv2_COMBINED_<TAG>value_added_ISIC-{A,C}.rds
+#   <OUTPUT_DIR>/diagnostics/FABIOv2_COMBINED_<TAG><base>_vs_fsdn_ISIC-{A,C}.rds
 # plus the fishing / national-SUT diagnostics named in their sections.
 # ==============================================================================
 
@@ -101,10 +101,8 @@ BASE_VA_PATH <- function(base, suffix)
 FSDN_VA_PATH <- file.path(OUTPUT_DIR, paste0(va_va_output_basename("FSDN"), ".rds"))
 COMBINED_VA_PATH <- function(base, suffix)
   file.path(OUTPUT_DIR, paste0(va_combined_output_basename(base$file_tag, suffix), ".rds"))
-COMBINED_CSV_PATH <- function(base, suffix)
-  file.path(OUTPUT_DIR, paste0(va_combined_output_basename(base$file_tag, suffix), ".csv"))
 BASE_FSDN_DIAG_PATH <- function(base, suffix)
-  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%s%s_vs_fsdn_ISIC-%s.csv",
+  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%s%s_vs_fsdn_ISIC-%s.rds",
                               base$file_tag, base$key, suffix))
 
 # EUR->USD: Germany's SLC row from the same FAOSTAT file script 14_1 reads.
@@ -292,7 +290,7 @@ write_base_fsdn_diagnostic <- function(combined, suffix, fsdn_areas, base) {
     strand_pairs,
     "fsdn_mapped", "fsdn_has_row", "overwritten", "comparison"))
   setorderv(diag, KEY_COLS)
-  fwrite(diag, BASE_FSDN_DIAG_PATH(base, suffix))
+  saveRDS(diag, BASE_FSDN_DIAG_PATH(base, suffix))
   
   summ <- diag[, .(n = .N), by = comparison][order(-n)]
   message(sprintf("  Diagnostic (%s, %s): %d rows -> %s", base$label, suffix,
@@ -387,7 +385,6 @@ combine_isic_level <- function(suffix, overlay, base) {
   setorderv(combined, KEY_COLS)
   
   saveRDS(combined, COMBINED_VA_PATH(base, suffix))
-  fwrite(combined,  COMBINED_CSV_PATH(base, suffix))
   
   n_fsdn <- length(hit)
   message(sprintf("  %s [%s]: %d rows (%d FSDN, %.1f%%; %d %s). Sum = %.3e USD -> %s",
@@ -465,7 +462,7 @@ OECD_SUT_VA_SOURCE_LABEL <- "OECD_SUT"
 OECD_SUT_ZERO_KEEP <- TRUE
 
 FISHING_DIAG_PATH <- function(base)
-  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%sfishing_diagnostic_ISIC-A.csv",
+  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%sfishing_diagnostic_ISIC-A.rds",
                               base$file_tag))
 
 
@@ -562,7 +559,7 @@ write_fishing_diagnostic <- function(pre, combined, eu_nama, base) {
     default =                              "DIFFERS")]
   
   setorderv(diag, KEY_COLS)
-  fwrite(diag, FISHING_DIAG_PATH(base))
+  saveRDS(diag, FISHING_DIAG_PATH(base))
   
   oecd_sut_summ <- diag[, .N, by = c(vs_col)][order(-N)]
   nama_summ     <- diag[, .N, by = nama_vs_oecd_sut][order(-N)]
@@ -716,7 +713,6 @@ overwrite_fishing_oecd_sut <- function(lcu_usd, eu_nama, base) {
   write_fishing_diagnostic(pre, combined, eu_nama, base)
   
   saveRDS(combined, COMBINED_VA_PATH(base, suffix))
-  fwrite(combined,  COMBINED_CSV_PATH(base, suffix))
   
   # Final provenance tally on the fishing item (net of any Eurostat override).
   fish_src <- combined[fabio_item_code == FISHING_ITEM_CODE, .N, by = va_source][order(-N)]
@@ -818,13 +814,13 @@ build_eu_fill <- function(eu_nama) {
 # no-output zero overwrite.
 #
 # Output (per base, per source, per ISIC level; <TAG> as in the header):
-#   re-saves <OUTPUT_DIR>/FABIOv2_COMBINED_<TAG>value_added_ISIC-{A,C}.rds / .csv
+#   re-saves <OUTPUT_DIR>/FABIOv2_COMBINED_<TAG>value_added_ISIC-{A,C}.rds
 #     with va_source gaining "CANADA_SUT" / "BRAZIL_SUT" on overwritten rows
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_canada_ISIC-{A,C}.csv
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_brazil_ISIC-{A,C}.csv
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_chile_ISIC-{A,C}.csv
+#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_canada_ISIC-{A,C}.rds
+#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_brazil_ISIC-{A,C}.rds
+#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_chile_ISIC-{A,C}.rds
 #   ... and likewise _vs_{peru,ecuador,guatemala,costarica,dominicanrep,
-#       elsalvador,nicaragua,colombia}_ISIC-{A,C}.csv
+#       elsalvador,nicaragua,colombia}_ISIC-{A,C}.rds
 # ============================================================================
 
 # ── Configuration (national SUT overlays) ────────────────────────────────────
@@ -881,9 +877,9 @@ NATIONAL_SUT_SOURCES <- list(
 )
 
 # Per-base, per-source diagnostic path
-# (FABIOv2_COMBINED_GLORIA_gloria_vs_canada_ISIC-A.csv, ...).
+# (FABIOv2_COMBINED_GLORIA_gloria_vs_canada_ISIC-A.rds, ...).
 NAT_DIAG_PATH <- function(base, spec, suffix)
-  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%s%s_vs_%s_ISIC-%s.csv",
+  file.path(DIAG_DIR, sprintf("FABIOv2_COMBINED_%s%s_vs_%s_ISIC-%s.rds",
                               base$file_tag, base$key, spec$key, suffix))
 
 
@@ -1008,7 +1004,7 @@ write_base_national_diagnostic <- function(combined, suffix, spec, base) {
     paste0(k, "_has_row"), "overwritten", "comparison"))
   setorderv(diag, KEY_COLS)
   diag_path <- NAT_DIAG_PATH(base, spec, suffix)
-  fwrite(diag, diag_path)
+  saveRDS(diag, diag_path)
   
   summ <- diag[, .(n = .N), by = comparison][order(-n)]
   message(sprintf("  %s diagnostic (%s, %s): %d rows -> %s", spec$name,
@@ -1079,7 +1075,6 @@ overwrite_national_sut <- function(spec, suffix, rates_all, base) {
   setorderv(combined, KEY_COLS)
   
   saveRDS(combined, combined_path)
-  fwrite(combined,  COMBINED_CSV_PATH(base, suffix))
   n_hit <- length(hit)
   message(sprintf(
     "  %s [%s]: %s overwrote %d row(s) (%.2f%% of base). Sum = %.3e USD -> %s",

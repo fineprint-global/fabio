@@ -25,7 +25,7 @@
 #     they report (a) the full all-products invariant Σ_p VA_p = Σ_i VA_i as a
 #     ~0% sanity check, and (b) the agri-food coverage fraction Σ_conc/Σ_act, and
 #     write a per-unit leakage diagnostic (s_i, VA allocated vs. retained) to
-#     diagnostics/FABIOv2_<tag>_make_share_leakage.csv so a mis-built concordance
+#     diagnostics/FABIOv2_<tag>_make_share_leakage.rds so a mis-built concordance
 #     that drops intended output out of scope shows up as an unexpectedly low s_i.
 #
 # The three retained VA accounts (built from each source's primary-input rows):
@@ -42,10 +42,10 @@
 #   (e.g. BRA [10^6 BRL], CHL [10^6 CLP])
 #
 # Outputs (per country × ISIC level), all under OUTPUT_DIR:
-#   FABIOv2_<tag>_value_added_ISIC-{A,C}.rds / .csv          (<tag> = source_tag, e.g. CanadaSUT)
-#   diagnostics/FABIOv2_<tag>_phys_intensity_winsor_ISIC-{A,C}.csv
-#   diagnostics/FABIOv2_<tag>_va_reconciliation_ISIC-{A,C}.csv
-#   diagnostics/FABIOv2_<tag>_make_share_leakage.csv  (per-unit s_i; agnostic to ISIC level)
+#   FABIOv2_<tag>_value_added_ISIC-{A,C}.rds   (<tag> = source_tag, e.g. CanadaSUT)
+#   diagnostics/FABIOv2_<tag>_phys_intensity_winsor_ISIC-{A,C}.rds
+#   diagnostics/FABIOv2_<tag>_va_reconciliation_ISIC-{A,C}.rds
+#   diagnostics/FABIOv2_<tag>_make_share_leakage.rds  (per-unit s_i; agnostic to ISIC level)
 #
 # To run only one country, edit COUNTRIES_TO_RUN at the bottom.
 # ==============================================================================
@@ -207,7 +207,7 @@ run_va_reconciliation_diagnostic <- function(
   
   recon <- merge(recon, group_summary, by = "group_id", all.x = TRUE)
   
-  # Flavour the column names with the country's abbreviation + unit, so the CSV
+  # Flavour the column names with the country's abbreviation + unit, so the file
   # is identical to the corresponding former single-country script.
   rn <- c(
     src_item_codes       = sprintf("%s_item_codes",        src_abbr),
@@ -227,7 +227,7 @@ run_va_reconciliation_diagnostic <- function(
     rn[["ratio_fabio_over_src"]], "pct_mismatch"
   ))
   setorderv(recon, rn[["abs_diff"]], order = -1L, na.last = TRUE)
-  fwrite(recon, diag_path)
+  saveRDS(recon, diag_path)
   
   # Headline totals computed DIRECTLY (immune to any grouping artefact).
   n_groups     <- uniqueN(recon$group_id)
@@ -280,9 +280,8 @@ process_isic_level <- function(
   SRC           <- toupper(src_abbr)
   
   out_rds_path     <- file.path(OUTPUT_DIR, paste0(va_va_output_basename(source_tag, suffix), ".rds"))
-  out_csv_path     <- file.path(OUTPUT_DIR, paste0(va_va_output_basename(source_tag, suffix), ".csv"))
-  diag_winsor_path <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(source_tag, "phys_intensity_winsor", suffix), ".csv"))
-  diag_recon_path  <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(source_tag, "va_reconciliation", suffix), ".csv"))
+  diag_winsor_path <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(source_tag, "phys_intensity_winsor", suffix), ".rds"))
+  diag_recon_path  <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(source_tag, "va_reconciliation", suffix), ".rds"))
   
   message(sprintf("\n%s", RULE2))
   message(sprintf("  %s  %s back half", source_name, suffix))
@@ -390,7 +389,7 @@ process_isic_level <- function(
                           "winsorized", "direction", "sign_flipped_at_cap",
                           "abs_change", "mad_z", "abs_mad_z", "item_theta"))
   } else {
-    fwrite(diag_combined, diag_winsor_path)
+    saveRDS(diag_combined, diag_winsor_path)
   }
   message(sprintf("  Per-component winsor diagnostic \u2192 %s  (%d rows).",
                   diag_winsor_path, nrow(diag_combined)))
@@ -410,7 +409,6 @@ process_isic_level <- function(
   setorder(result, fabio_area_code, fabio_item_code, year)
   
   saveRDS(result, out_rds_path)
-  fwrite(result,  out_csv_path)
   va_filled <- result[get(va_total_col) != 0, .N]
   message(sprintf("[%s] Main output: %d rows \u2192 %s  (VA non-zero on %d rows, %.1f%%).",
                   suffix, nrow(result), out_rds_path, va_filled,
@@ -578,8 +576,8 @@ make_share_leakage <- function(va_ind, sup_prep, ind_out, unit_col) {
 #' Write the leakage diagnostic + a one-line economy-wide coverage summary.
 #' Pure I/O wrapper so both builders emit an identical artefact.
 write_make_share_leakage <- function(leak, source_tag, unit_noun) {
-  path <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_make_share_leakage.csv", source_tag))
-  fwrite(leak, path)
+  path <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_make_share_leakage.rds", source_tag))
+  saveRDS(leak, path)
   tot_va  <- leak[, sum(va_total,     na.rm = TRUE)]
   tot_alc <- leak[, sum(va_allocated, na.rm = TRUE)]
   message(sprintf(

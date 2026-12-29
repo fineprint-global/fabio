@@ -73,14 +73,14 @@
 #     appended to whichever of the above applied (e.g. "trade_direct_capped").
 #     `own_series_gate_rejected` is TRUE where a series had its own obs but the
 #     optional gate routed the cell to the cross-sectional median instead.
-#   output/diagnostics/trade_prices_hampel_entries.csv
+#   output/diagnostics/trade_prices_hampel_entries.rds
 #     One row per (from_code, item_code, year) fed into the Hampel filter.
 #     Carries pre- and post-filter price, the rolling-window median, the
 #     per-series MAD that is the spike-test scale (`series_mad`, also
 #     reported as `mad_used`), `hampel_z` based on the series MAD, the
 #     `is_spike` flag, and `abs_change`. Sorted by |hampel_z| descending so
 #     flagged points float to the top.
-#   output/diagnostics/trade_prices_winsorized_entries.csv
+#   output/diagnostics/trade_prices_winsorized_entries.rds
 #     One row per (from_code, item_code, year) analysed by the per-item
 #     MAD cap. Carries price_pre / price_post, the cap band, whether the
 #     cap was evaluated in log space, per-entry mad_z, and a winsorized
@@ -95,16 +95,16 @@
 #     -> per-CBS-item cross-sectional MAD winsorization (k = 2.5) ->
 #     gap-fill with cbs-year / cbs-overall medians -> manual cap. See
 #     section 7.5 for details and the matching CBS-grain Hampel/winsor
-#     diagnostic CSVs (output/diagnostics/trade_prices_cbs_*).
+#     diagnostics (output/diagnostics/trade_prices_cbs_*).
 #     columns: area_code, year, price, price_source, cbs_item_code, isic_side,
 #              own_series_gate_rejected
 #     `isic_side` ("a" or "c") tells script 13_3 which residual table the
 #     row should overwrite. `price_source` uses the prefix
 #     "trade_cbs_*" to distinguish from the SUA-grain provenance labels
 #     (including "trade_cbs_own_series_median" for own-series fills).
-#   output/diagnostics/trade_prices_cbs_hampel_entries.csv
-#   output/diagnostics/trade_prices_cbs_winsorized_entries.csv
-#     CBS-grain analogues of the SUA-grain diagnostic CSVs above; same
+#   output/diagnostics/trade_prices_cbs_hampel_entries.rds
+#   output/diagnostics/trade_prices_cbs_winsorized_entries.rds
+#     CBS-grain analogues of the SUA-grain diagnostics above; same
 #     schema, with `cbs_item_code` / `cbs_item` in place of `item_code`
 #     / `item`. One row per (area_code, cbs_item_code, year) seen by
 #     each filter.
@@ -176,8 +176,8 @@ isic_c <- isic_conc[isic == "C"]
 OUTPUT_DIR       <- VA_PRICE_OUTPUT_DIR
 OUTPUT_RDS_PATH  <- VA_BILATERAL_TRADE_PRICES_RDS
 DIAG_DIR         <- VA_PRICE_DIAG_DIR
-DIAG_HAMPEL      <- file.path(DIAG_DIR, "trade_prices_hampel_entries.csv")
-DIAG_WINSOR      <- file.path(DIAG_DIR, "trade_prices_winsorized_entries.csv")
+DIAG_HAMPEL      <- file.path(DIAG_DIR, "trade_prices_hampel_entries.rds")
+DIAG_WINSOR      <- file.path(DIAG_DIR, "trade_prices_winsorized_entries.rds")
 
 va_ensure_dir(OUTPUT_DIR)
 va_ensure_dir(DIAG_DIR)
@@ -360,7 +360,7 @@ if (n_flagged > 0) {
 
 # build_hampel_diagnostic() (va_helpers.R) writes one row per key-tuple the
 # filter saw -- not just the flagged ones. `dt` must carry: price,
-# price_hampel_filtered, window_median, series_mad, hampel_flag. The CSV reports
+# price_hampel_filtered, window_median, series_mad, hampel_flag. The diagnostic reports
 # series_mad as both the scale and `mad_used`,
 # hampel_z = (price_pre - window_median)/series_mad, is_spike, sorted by
 # |hampel_z| then |abs_change| desc.
@@ -446,7 +446,7 @@ cat("  Items winsorized in log space:      ", sum(item_stats$log_space, na.rm=TR
 cat("  Items with insufficient obs:        ", sum(is.na(item_stats$log_space)),     "\n", sep = "")
 cat("  Observations winsorized:            ", n_winsorized,                          "\n", sep = "")
 
-# Build and write a per-entry winsor diagnostic CSV.
+# Build and write a per-entry winsor diagnostic.
 # One row per (key_cols-tuple) that the per-group cap was evaluated
 # against -- NOT just the clipped ones. Rows in groups with
 # < WINSOR_MIN_OBS observations, or whose group-level scale was
@@ -455,7 +455,7 @@ cat("  Observations winsorized:            ", n_winsorized,                     
 #
 # `dt` must carry: price_pre_wins (snapshot before cap), price (after
 # cap), lo, hi, log_space, n_item, mad_z. `key_cols` is a character
-# vector of identifier columns placed at the front of the CSV.
+# vector of identifier columns placed at the front of the table.
 #
 # Sort is |mad_z| then |abs_change| descending, matching 01a's convention.
 # build_winsor_diagnostic(): now in va_helpers.R
@@ -712,13 +712,13 @@ if (nrow(capped_by_source) > 0) {
 #   step 3 (CBS) — bilateral aggregation to (exporter, year) at CBS grain
 #                  via sum(USD) / sum(qty / tcf), per CBS item.
 #   step 4 (CBS) — Hampel filter (k = 3, window = 3) on each
-#                  (area x cbs_item) series. Diagnostic CSV mirrors
-#                  the SUA-grain `trade_prices_hampel_entries.csv`.
+#                  (area x cbs_item) series. Diagnostic mirrors
+#                  the SUA-grain `trade_prices_hampel_entries.rds`.
 #   step 5 (CBS) — per-CBS-item cross-sectional MAD winsor with
 #                  WINSOR_MAD_K = 2.5 (the same constant as SUA grain),
 #                  log-space chosen by the same rule, with the
-#                  same WINSOR_MIN_OBS guard. Diagnostic CSV mirrors
-#                  `trade_prices_winsorized_entries.csv`.
+#                  same WINSOR_MIN_OBS guard. Diagnostic mirrors
+#                  `trade_prices_winsorized_entries.rds`.
 #   step 6 (CBS) — gap-fill missing (area, year) cells per CBS item:
 #                  cbs-year median first, cbs-overall median otherwise.
 #   step 7 (CBS) — manual cap from price_caps_cbs (same table as the
@@ -746,8 +746,8 @@ overrides_cfg <- data.table(
   isic_side     = c("a",            "a",             "c")
 )
 
-DIAG_HAMPEL_CBS <- file.path(DIAG_DIR, "trade_prices_cbs_hampel_entries.csv")
-DIAG_WINSOR_CBS <- file.path(DIAG_DIR, "trade_prices_cbs_winsorized_entries.csv")
+DIAG_HAMPEL_CBS <- file.path(DIAG_DIR, "trade_prices_cbs_hampel_entries.rds")
+DIAG_WINSOR_CBS <- file.path(DIAG_DIR, "trade_prices_cbs_winsorized_entries.rds")
 
 
 # --- 7.5 step 3 (CBS): per-CBS bilateral aggregation -------------------------
@@ -755,7 +755,7 @@ DIAG_WINSOR_CBS <- file.path(DIAG_DIR, "trade_prices_cbs_winsorized_entries.csv"
 # cbs_item_code/cbs_item/isic_side. Filtering, gap-fill, and capping are
 # done together on the stacked table below so that diagnostics cover all
 # CBS overrides at once (mirroring how the SUA-grain pipeline emits a
-# single Hampel CSV and a single winsor CSV across all SUA items).
+# single Hampel file and a single winsor file across all SUA items).
 build_cbs_override_prices <- function(cbs_code, side) {
   conc <- if (side == "a") isic_a else isic_c
   btd_map <- conc[cbs_item_code == cbs_code & !is.na(btd_item_code),

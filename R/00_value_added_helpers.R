@@ -271,7 +271,7 @@ repair_va_collapse <- function(intensities,
   intensities[, c("hit_", "fix_", "pre_") := NULL]
   
   if (!is.null(diag_path)) {
-    fwrite(diag, diag_path)
+    saveRDS(diag, diag_path)
     message(sprintf(
       "%sRepaired %d cell(s) across %d (region, sector, year) collapse(s); diagnostic \u2192 %s",
       indent, nrow(diag), nrow(bad), diag_path))
@@ -411,6 +411,7 @@ own_series_median_fill <- function(direct, series_cols, item_col,
 IHS_THETA_GRID <- 10^seq(-4, 12, by = 0.5)
 IHS_THETA_LO   <- min(IHS_THETA_GRID)
 IHS_THETA_HI   <- max(IHS_THETA_GRID)
+IHS_THETA_TIE_TOL <- 1e-9   # scores this close to the best count as tied
 
 #' Pick the IHS scale theta that makes asinh(x*theta) most Gaussian
 #' (minimises |skewness| + |excess kurtosis|).  Returns a 1-row list suitable
@@ -429,7 +430,15 @@ fit_ihs_theta <- function(x, grid = IHS_THETA_GRID, min_obs = WINSOR_MIN_OBS, ob
   }, numeric(1))
   if (!any(is.finite(scores)))
     return(list(optimal_theta = NA_real_, objective = NA_real_, n_obs = length(x)))
-  best <- which.min(scores)
+  # Tie-stable pick: the objective is flat to ~1e-13 where asinh(x*theta) is
+  # effectively linear (small theta) or log-like (large theta), so a plain
+  # which.min() is decided by rounding noise there. Take the SMALLEST theta
+  # within IHS_THETA_TIE_TOL of the best score instead: a flat low end then
+  # always resolves to the grid edge (raw MAD cap), a flat high end to the
+  # first log-like theta (IHS cap).
+  obj_min <- min(scores[is.finite(scores)])
+  best <- which(is.finite(scores) &
+                  scores <= obj_min + IHS_THETA_TIE_TOL * max(1, obj_min))[1L]
   theta <- grid[best]; obj <- scores[best]
   degenerate <- !is.finite(obj) || obj > obj_max ||
     theta == min(grid) || theta == max(grid)
@@ -607,8 +616,8 @@ cap_component_by_item <- function(dt, vc, k,
 #' @param diag_id_cols   columns pulled from `dt` for the diagnostic; must
 #'                       include the join keys, the descriptive columns, the raw
 #'                       + Hampel intensity, and `theta_col`.
-#' @param diag_col_order final column order for the diagnostic CSV.
-#' @param out_path       diagnostic CSV path.
+#' @param diag_col_order final column order for the diagnostic.
+#' @param out_path       diagnostic .rds path.
 #' @param theta_label    cell label for va_report_theta().
 #' @param write_label    label for write_va_diagnostic()'s summary line.
 #' @param indent         message indent.
@@ -686,7 +695,7 @@ build_hampel_diagnostic <- function(dt, key_cols, out_path) {
                       "window_median", "series_mad", "mad_used",
                       "is_spike", "direction", "abs_change", "hampel_z", "abs_hampel_z"))
   setorder(diag, -abs_hampel_z, -abs_change, na.last = TRUE)
-  fwrite(diag, out_path)
+  saveRDS(diag, out_path)
   invisible(diag)
 }
 
@@ -710,7 +719,7 @@ build_winsor_diagnostic <- function(dt, key_cols, out_path) {
                       "price_pre", "price_post", "cap_lower", "cap_upper", "log_space", "n_item",
                       "winsorized", "direction", "abs_change", "mad_z", "abs_mad_z"))
   setorder(diag, -abs_mad_z, -abs_change, na.last = TRUE)
-  fwrite(diag, out_path)
+  saveRDS(diag, out_path)
   invisible(diag)
 }
 
@@ -754,7 +763,7 @@ annotate_hampel_diagnostic <- function(diag, pre_col, post_col) {
 #' Order, write, and (optionally) summarise an annotated VA diagnostic.
 #'
 #' Shared tail of every VA diagnostic block: setcolorder(col_order), sort by
-#' (sort_first asc, abs-z desc, abs_change desc, NAs last), fwrite, and print
+#' (sort_first asc, abs-z desc, abs_change desc, NAs last), saveRDS, and print
 #' the standard "<verb> X / N <label> (..%); diagnostic → path" line.
 #'
 #' @param type        "winsor" (flag col `winsorized`, z col `abs_mad_z`) or
@@ -777,7 +786,7 @@ write_va_diagnostic <- function(diag, col_order, out_path,
   setorderv(diag, c(sort_first, abs_z, "abs_change"),
             order = c(rep(1L, length(sort_first)), -1L, -1L),
             na.last = TRUE)
-  fwrite(diag, out_path)
+  saveRDS(diag, out_path)
   if (announce) {
     n_total <- nrow(diag)
     n_flag  <- diag[get(flag) == TRUE, .N]
@@ -1138,7 +1147,7 @@ va_va_output_basename <- function(tag, suffix = NULL) {
     sprintf("FABIOv2_%s_value_added_%s", tag, suffix)
 }
 
-# Matching basename for a per-writer value-added DIAGNOSTIC csv, e.g.
+# Matching basename for a per-writer value-added DIAGNOSTIC file, e.g.
 # kind = "va_reconciliation" / "phys_intensity_winsor" / "phys_intensity_hampel".
 va_va_diag_basename <- function(tag, kind, suffix)
   sprintf("FABIOv2_%s_%s_%s", tag, kind, suffix)

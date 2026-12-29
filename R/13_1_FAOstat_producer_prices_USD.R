@@ -23,12 +23,12 @@
 #       half-window = 3; the scale is the per-series MAD). Flagged points
 #       are replaced with the rolling-window median; a diagnostics table
 #       listing every cell the filter evaluated is written to
-#       ./output/diagnostics/producer_price_hampel_entries.csv.
+#       ./output/diagnostics/producer_price_hampel_entries.rds.
 #   10. Winsorizes USD values per Item Code, pooling
 #       all (country, year) cells for each item, using a MAD-based
 #       modified Z-score. A diagnostics table listing every evaluated
 #       cell (with its per-item cap band) is written to
-#       ./output/diagnostics/producer_price_winsorized_entries.csv.
+#       ./output/diagnostics/producer_price_winsorized_entries.rds.
 #   11. Appends synthetic global-median USD rows (one per item) computed
 #       from the winsorized country data.
 #
@@ -78,11 +78,11 @@
 #   - Exchange_rate_E_All_Data_(Normalized).csv
 #
 # Output file:
-#   - ./output/Prices_E_All_Data_with_USD.csv
+#   - ./output/Prices_E_All_Data_with_USD.rds
 #
 # Author: corne
 # Last updated: 2026-06-14  (ported from dplyr/tidyr to data.table; the
-#   pipeline logic, the output CSV, and both diagnostic CSVs are unchanged
+#   pipeline logic, the output, and both diagnostics are unchanged
 #   -- see the diff harness in tests/diff_13_1.R)
 # ============================================================================
 #
@@ -95,14 +95,9 @@
 # The wrangling layer is now pure data.table, so the only package this script
 # attaches is data.table -- the same one 13_2..14_5 already use.
 #
-# The final output CSV is written with data.table::fwrite(), matching the rest
-# of the value-added pipeline: the 14_* stages (14_1..14_4) write their CSVs
-# with fwrite, and this script's OWN diagnostics already do (via the shared
-# build_*_diagnostic() helpers). The sole downstream consumer, 13_3, reads it
-# back with fread(), so fwrite/fread round-trips natively. Values are identical
-# to the previous readr::write_csv() output; only the on-disk float/quote
-# formatting may differ slightly (the diagnostics, written by fwrite all along,
-# are unaffected).
+# The final output and both diagnostics are written as .rds, like every other
+# output of the value-added pipeline (13_2..14_4). The sole downstream
+# consumer, 13_3, reads the output back with readRDS().
 #
 # Reference semantics: every helper that "modifies" its data frame takes a
 # value-semantics copy first (copy()/fresh subsets), reproducing dplyr's
@@ -125,9 +120,9 @@ source("R/00_value_added_config.R")
 
 INPUT_PRICES_CSV   <- VA_PRICES_RAW_CSV
 INPUT_XR_CSV       <- VA_EXCHANGE_RATE_CSV
-OUTPUT_PRICES_CSV  <- VA_PRICES_USD_CSV
-DIAG_HAMPEL_CSV    <- file.path(VA_PRICE_DIAG_DIR, "producer_price_hampel_entries.csv")
-DIAG_WINSOR_CSV    <- file.path(VA_PRICE_DIAG_DIR, "producer_price_winsorized_entries.csv")
+OUTPUT_PRICES_RDS  <- VA_PRICES_USD_RDS
+DIAG_HAMPEL_RDS    <- file.path(VA_PRICE_DIAG_DIR, "producer_price_hampel_entries.rds")
+DIAG_WINSOR_RDS    <- file.path(VA_PRICE_DIAG_DIR, "producer_price_winsorized_entries.rds")
 
 
 # ---- Constants -------------------------------------------------------------
@@ -146,7 +141,7 @@ KEYS     <- c("Area Code", "Item Code")
 AREA_KEY <- c("Area Code")
 
 # Output years. Every downstream step after the Hampel pass (including
-# winsorization, global medians, and the CSV written to disk) operates
+# winsorization, global medians, and the file written to disk) operates
 # on this window only.
 #
 # Derived from R/00_value_added_config.R (which tracks `years` in
@@ -615,7 +610,7 @@ hampel_usd_rows <- function(df, year_cols,
 #' Write a diagnostics table of every cell the Hampel filter evaluated
 #'
 #' One row per `(Area, Item, Year)` cell that had a non-NA value going
-#' in -- NOT just the flagged ones -- so the CSV can be filtered either
+#' in -- NOT just the flagged ones -- so the table can be filtered either
 #' way downstream. Rows from ineligible series (n < min_obs) carry
 #' NA window stats and NA `hampel_z` and were passed through unchanged.
 #'
@@ -628,11 +623,11 @@ hampel_usd_rows <- function(df, year_cols,
 #'   and id columns). Row order must match `after_info$df`.
 #' @param after_info Return value of `hampel_usd_rows()`.
 #' @param year_cols Character vector of year columns.
-#' @param path Output CSV path. Parent directory is created if needed.
+#' @param path Output .rds path. Parent directory is created if needed.
 #' @return (invisibly) the diagnostics data.table from
 #'   `build_hampel_diagnostic()`.
 write_hampel_diagnostics <- function(before, after_info, year_cols,
-                                     path = DIAG_HAMPEL_CSV) {
+                                     path = DIAG_HAMPEL_RDS) {
   # Work on a plain data.frame (check.names = FALSE preserves the spaced
   # FAOSTAT column names) so the base `[`/`[[` indexing below behaves as
   # written regardless of whether `before` arrives as a data.table.
@@ -702,10 +697,10 @@ write_hampel_diagnostics <- function(before, after_info, year_cols,
 #' @param year_cols Character vector of year columns.
 #' @param k Modified Z-score cutoff (defaults to the script-level
 #'   WINSOR_MAD_K) passed through to `compute_winsor_stats()`.
-#' @param diag_path Output CSV path for the winsor diagnostic.
+#' @param diag_path Output .rds path for the winsor diagnostic.
 #' @return A data.table with the same schema and winsorized year values.
 winsorize_usd_by_item <- function(df, year_cols, k = WINSOR_MAD_K,
-                                  diag_path = DIAG_WINSOR_CSV) {
+                                  diag_path = DIAG_WINSOR_RDS) {
   id_cols <- intersect(
     c("Area Code", "Area", "Item Code", "Item", "Element Code", "Element", "Unit"),
     names(df)
@@ -996,13 +991,6 @@ main <- function() {
 
 producer_prices_with_usd <- main()
 
-va_ensure_dir(dirname(OUTPUT_PRICES_CSV))
+va_ensure_dir(dirname(OUTPUT_PRICES_RDS))
 
-# Written with data.table::fwrite() to match the rest of the VA pipeline
-# (the 14_* CSV outputs and this script's own diagnostics all use fwrite).
-# na = "" reproduces the previous write's empty-string NA encoding.
-fwrite(
-  producer_prices_with_usd,
-  OUTPUT_PRICES_CSV,
-  na = ""
-)
+saveRDS(producer_prices_with_usd, OUTPUT_PRICES_RDS)

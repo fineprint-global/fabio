@@ -89,7 +89,7 @@
 #       - 7b sum aggregation for ISIC-C "both"-mapped items;
 #       - 7c production-weighted CBS price for ISIC-A residuals;
 #       - 7d production-weighted CBS price for ISIC-C residuals;
-#       - 7e diagnostic CSV of (cbs, btd) pairs whose tcf != 1 was
+#       - 7e diagnostic of (cbs, btd) pairs whose tcf != 1 was
 #         ignored.
 #   8. Combine overlap and residual rows; per ISIC level fill residual
 #      prices, apply guards, and compute total_value:
@@ -186,7 +186,7 @@
 #   - GLORIA <-> FABIO conc.              (concordance_items_gloria_fabio.csv)
 #       (single file; `ISIC` column "A"/"C" marks the side, split on load;
 #        define output membership at each ISIC level; see Section 1k)
-#   - FAO producer prices                 (Prices_E_All_Data_with_USD.csv)
+#   - FAO producer prices                 (Prices_E_All_Data_with_USD.rds)
 #   - FAO SUA production                  (sua_tidy.rds)
 #   - FAO Production_Crops_Livestock      (Production_Crops_Livestock_E_All_Data.csv)
 #       (fallback when SUA production is missing)
@@ -201,13 +201,13 @@
 #        so their `price_source` is always one of the `trade_cbs_*` labels.)
 #
 # Outputs:
-#   - FABIOv2_producer_total_values_isic_a.rds / .csv
-#   - FABIOv2_producer_total_values_isic_c.rds / .csv
+#   - FABIOv2_producer_total_values_isic_a.rds
+#   - FABIOv2_producer_total_values_isic_c.rds
 #         (ISIC-C carries an extra column, `sua_aggregated_production [tonnes]`,
 #          alongside `sua_aggregated_value [USD]` for the "both"-mapped rows;
 #          NA for ISIC-C-only rows whose total_product_output is already the
 #          right physical denominator.)
-#   - FABIOv2_residual_btd_to_cbs_tcf_ignored.csv  (Section 7e):
+#   - FABIOv2_residual_btd_to_cbs_tcf_ignored.rds  (Section 7e):
 #         (cbs, btd) pairs in the residual BTD->CBS aggregations of 7c/7d
 #         whose concordance tcf != 1 was folded in as if tcf == 1.
 #   - FABIOv2_overlap_fao_to_cbs_concordance_audit.csv  (Section 5b):
@@ -247,7 +247,7 @@ PATHS <- list(
   gloria_items = VA_CONC_GLORIA_ITEMS,
   
   # FAO producer prices (USD; output of "13_1_FAOstat_producer_prices_USD.py").
-  fao_producer_prices = VA_PRICES_USD_CSV,
+  fao_producer_prices = VA_PRICES_USD_RDS,
   # FAO BTD-derived trade prices (output of "13_2_clean_bilateral_trade_prices.R").
   fao_btd_trade_prices = VA_BILATERAL_TRADE_PRICES_RDS,
   # CBS-grain price overrides for residual items with thin SUA
@@ -261,11 +261,9 @@ PATHS <- list(
   # FAO Production_Crops_Livestock (fallback when SUA is missing a value).
   fao_crops_livestock_production = VA_PRODUCTION_CROPS_LIVESTOCK_CSV,
   
-  # Outputs — one pair per ISIC level, plus two diagnostics
+  # Outputs — one per ISIC level, plus two diagnostics
   out_rds_isic_a = VA_FABIO_TV_ISIC_A_RDS,
-  out_csv_isic_a = VA_FABIO_TV_ISIC_A_CSV,
   out_rds_isic_c = VA_FABIO_TV_ISIC_C_RDS,
-  out_csv_isic_c = VA_FABIO_TV_ISIC_C_CSV,
   # Diagnostics — two distinct audits, one per aggregation pathway:
   #   * residual_btd_to_cbs_tcf_ignored  (Section 7e): (cbs, btd) pairs in the
   #       residual BTD->CBS aggregations of 7c/7d whose concordance tcf != 1
@@ -274,11 +272,11 @@ PATHS <- list(
   #       the FAO producer prices concordance whose route to a CBS bucket is
   #       suspect — either the BTD<->CBS row has tcf != 1 (unit mismatch with
   #       FABIO output) or the FAO_item_code has no BTD<->CBS row at all.
-  out_csv_residual_btd_tcf_ignored      = file.path(VA_TOTAL_VALUE_DIAG_DIR, "FABIOv2_residual_btd_to_cbs_tcf_ignored.csv"),
-  out_csv_overlap_fao_concordance_audit = file.path(VA_TOTAL_VALUE_DIAG_DIR, "FABIOv2_overlap_fao_to_cbs_concordance_audit.csv")
+  out_diag_residual_btd_tcf_ignored      = file.path(VA_TOTAL_VALUE_DIAG_DIR, "FABIOv2_residual_btd_to_cbs_tcf_ignored.rds"),
+  out_diag_overlap_fao_concordance_audit = file.path(VA_TOTAL_VALUE_DIAG_DIR, "FABIOv2_overlap_fao_to_cbs_concordance_audit.rds")
 )
 
-# Area code used by the FAO producer prices CSV to denote the global median.
+# Area code used by the FAO producer prices file to denote the global median.
 GLOBAL_MEDIAN_AREA_CODE <- VA_GLOBAL_MEDIAN_AREA_CODE
 
 
@@ -499,7 +497,7 @@ if ("comments; second area" %in% names(concordance_areas)) {
 }
 
 # --- 1e. FAO producer prices (long format, USD only) ----------------------
-fao_producer_prices_raw <- fread(PATHS$fao_producer_prices)
+fao_producer_prices_raw <- as.data.table(readRDS(PATHS$fao_producer_prices))
 
 # Normalise the join-key column names to lowercase_underscore.
 setnames(fao_producer_prices_raw,
@@ -1002,15 +1000,12 @@ fao_cbs_flagged <- fao_cbs_audit[
   status != "ok"
 ][order(status, FABIO_item_code, FAO_item_code)]
 
-fwrite(
-  fao_cbs_flagged,
-  PATHS$out_csv_overlap_fao_concordance_audit
-)
+saveRDS(fao_cbs_flagged, PATHS$out_diag_overlap_fao_concordance_audit)
 message(
   "Overlap FAO->CBS concordance audit: ",
   fao_cbs_flagged[status == "tcf_not_1",    .N], " tcf != 1; ",
   fao_cbs_flagged[status == "no_btd_match", .N], " no BTD match. ",
-  "Wrote ", PATHS$out_csv_overlap_fao_concordance_audit
+  "Wrote ", PATHS$out_diag_overlap_fao_concordance_audit
 )
 
 
@@ -1313,7 +1308,7 @@ message(
 # a single CBS-grain price, which is then multiplied by FABIO
 # `total_product_output` (a CBS-grain quantity); when tcf != 1 the BTD price
 # (USD per BTD-tonne) and the CBS quantity are not strictly comparable, and
-# folding them together as if they were is the choice this CSV audits.
+# folding them together as if they were is the choice this diagnostic audits.
 #
 # Override-handled CBS items (script 13_2 §7.5: 2000, 2029 on ISIC-A side;
 # 2748 on ISIC-C side) are NOT listed here. Their tcf is correctly
@@ -1343,11 +1338,11 @@ tcf_ignored <- rbindlist(list(
 ))
 setorder(tcf_ignored, used_in, cbs_item_code, btd_item_code)
 
-fwrite(tcf_ignored, PATHS$out_csv_residual_btd_tcf_ignored)
+saveRDS(tcf_ignored, PATHS$out_diag_residual_btd_tcf_ignored)
 message(
   "Residual BTD->CBS TCF diagnostic: ", nrow(tcf_ignored),
   " (cbs, btd) pairs with tcf != 1 ignored across the 7c/7d ",
-  "residual aggregations. Wrote ", PATHS$out_csv_residual_btd_tcf_ignored
+  "residual aggregations. Wrote ", PATHS$out_diag_residual_btd_tcf_ignored
 )
 
 
@@ -1601,16 +1596,12 @@ isic_c_values[, `total_value [USD]` := fcase(
 
 # --- 8f. Write outputs --------------------------------------------------------
 saveRDS(isic_a_values, file = PATHS$out_rds_isic_a)
-fwrite(isic_a_values, PATHS$out_csv_isic_a)
 
 saveRDS(isic_c_values, file = PATHS$out_rds_isic_c)
-fwrite(isic_c_values, PATHS$out_csv_isic_c)
 
 message("Done. Wrote:")
 message("  ISIC-A: ", PATHS$out_rds_isic_a)
-message("          ", PATHS$out_csv_isic_a)
 message("  ISIC-C: ", PATHS$out_rds_isic_c)
-message("          ", PATHS$out_csv_isic_c)
 message("  Diagnostics:")
-message("    Residual BTD->CBS TCF ignored:   ", PATHS$out_csv_residual_btd_tcf_ignored)
-message("    Overlap FAO->CBS concordance:    ", PATHS$out_csv_overlap_fao_concordance_audit)
+message("    Residual BTD->CBS TCF ignored:   ", PATHS$out_diag_residual_btd_tcf_ignored)
+message("    Overlap FAO->CBS concordance:    ", PATHS$out_diag_overlap_fao_concordance_audit)

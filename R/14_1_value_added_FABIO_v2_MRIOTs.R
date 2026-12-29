@@ -76,15 +76,15 @@
 #   adapter, so an EXIOBASE-only run does not need them installed.
 #
 # Outputs (per base, per ISIC level; <TAG> = "GLORIA" or "EXIOBASE"):
-#   - output/FABIOv2_<TAG>_value_added_ISIC-{A,C}.rds  / .csv
+#   - output/FABIOv2_<TAG>_value_added_ISIC-{A,C}.rds
 #       FABIO context columns, then value_added_{wages,capital,tls} [USD], then
 #       the derived value_added [USD] total last.  This schema is identical
 #       across bases and is what the synthesis (14_4) consumes.
-#   - output/diagnostics/FABIOv2_<TAG>_share_intensity_hampel.csv   (4a, long over va_component)
-#   - output/diagnostics/FABIOv2_<TAG>_share_intensity_winsor.csv   (4b, long over va_component)
-#   - output/diagnostics/FABIOv2_<TAG>_phys_intensity_hampel_ISIC-{A,C}.csv
-#   - output/diagnostics/FABIOv2_<TAG>_phys_intensity_winsor_ISIC-{A,C}.csv
-#   - output/diagnostics/FABIOv2_<TAG>_va_reconciliation_ISIC-{A,C}.csv  (derived total)
+#   - output/diagnostics/FABIOv2_<TAG>_share_intensity_hampel.rds   (4a, long over va_component)
+#   - output/diagnostics/FABIOv2_<TAG>_share_intensity_winsor.rds   (4b, long over va_component)
+#   - output/diagnostics/FABIOv2_<TAG>_phys_intensity_hampel_ISIC-{A,C}.rds
+#   - output/diagnostics/FABIOv2_<TAG>_phys_intensity_winsor_ISIC-{A,C}.rds
+#   - output/diagnostics/FABIOv2_<TAG>_va_reconciliation_ISIC-{A,C}.rds  (derived total)
 #   Diagnostic FILE names are unchanged; diagnostic COLUMN names are now generic
 #   (region_code / region_name / sector_code / sector_name, and base_* in the
 #   reconciliation) rather than gloria_* / exiobase_*.  The main outputs above
@@ -176,10 +176,9 @@ process_isic_level <- function(ctx, isic_level, sector_conc, fv,
   
   suffix           <- sprintf("ISIC-%s", isic_level)
   out_rds_path     <- file.path(OUTPUT_DIR, paste0(va_va_output_basename(tag, suffix), ".rds"))
-  out_csv_path     <- file.path(OUTPUT_DIR, paste0(va_va_output_basename(tag, suffix), ".csv"))
-  diag_phys_hampel <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "phys_intensity_hampel", suffix), ".csv"))
-  diag_phys_winsor <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "phys_intensity_winsor", suffix), ".csv"))
-  diag_recon_path  <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "va_reconciliation", suffix), ".csv"))
+  diag_phys_hampel <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "phys_intensity_hampel", suffix), ".rds"))
+  diag_phys_winsor <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "phys_intensity_winsor", suffix), ".rds"))
+  diag_recon_path  <- file.path(DIAG_DIR,   paste0(va_va_diag_basename(tag, "va_reconciliation", suffix), ".rds"))
   
   message(sprintf("\n══════════════════════════════════════════════════════════════════════"))
   message(sprintf("  [%s] %s back half: stages 5–8  (per strand: %s)",
@@ -467,7 +466,6 @@ process_isic_level <- function(ctx, isic_level, sector_conc, fv,
   
   # ── 7e. Write outputs ─────────────────────────────────────────────────────
   saveRDS(result_wide, out_rds_path)
-  fwrite(result_wide,  out_csv_path)
   
   message(sprintf(
     "[%s] Main output: %d rows written to %s  (total VA non-zero on %d rows, %.1f%%).",
@@ -610,7 +608,7 @@ process_isic_level <- function(ctx, isic_level, sector_conc, fv,
   ))
   setorderv(recon, "abs_diff [USD]", order = -1L, na.last = TRUE)
   
-  fwrite(recon, diag_recon_path)
+  saveRDS(recon, diag_recon_path)
   
   n_groups  <- uniqueN(recon$group_id)
   tot_base  <- recon[, sum(`base_va_total [USD]`,  na.rm = TRUE)]
@@ -641,9 +639,9 @@ run_database <- function(adapter, shared) {
   
   message(sprintf("\n████████████████████  BASE: %s  ████████████████████", adapter$label))
   
-  diag_share_hampel <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_share_intensity_hampel.csv", tag))
-  diag_share_winsor <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_share_intensity_winsor.csv", tag))
-  diag_collapse     <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_va_collapse_repair.csv", tag))
+  diag_share_hampel <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_share_intensity_hampel.rds", tag))
+  diag_share_winsor <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_share_intensity_winsor.rds", tag))
+  diag_collapse     <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_va_collapse_repair.rds", tag))
   
   # ── Adapter front half: raw per-strand intensities + usd_factor + dims ─────
   front <- adapter$build_front_half(shared$working_years, shared$fabio_years)

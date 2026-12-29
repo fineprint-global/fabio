@@ -111,7 +111,9 @@ VA_PRODUCTION_CROPS_LIVESTOCK_CSV <- file.path(VA_TOTAL_VALUE_INPUT_DIR,
                                                "Production_Crops_Livestock_E_All_Data_(Normalized).csv")
 
 # -- Stage-1 handoff outputs (price pipeline) ---------------------------------
-VA_PRICES_USD_CSV                          <- file.path(VA_PRICE_OUTPUT_DIR, "Prices_E_All_Data_with_USD.csv")
+# Everything the 13_* / 14_* scripts write under data/ (outputs AND diagnostics)
+# is .rds; csv is used only for inputs and for the concordances in inst/.
+VA_PRICES_USD_RDS                          <- file.path(VA_PRICE_OUTPUT_DIR, "Prices_E_All_Data_with_USD.rds")
 VA_BILATERAL_TRADE_PRICES_RDS              <- file.path(VA_PRICE_OUTPUT_DIR, "bilateral_trade_prices.rds")
 VA_BILATERAL_TRADE_PRICES_CBS_OVERRIDE_RDS <- file.path(VA_PRICE_OUTPUT_DIR, "bilateral_trade_prices_cbs_override.rds")
 
@@ -119,9 +121,7 @@ VA_BILATERAL_TRADE_PRICES_CBS_OVERRIDE_RDS <- file.path(VA_PRICE_OUTPUT_DIR, "bi
 #    national_SUTs IN). The single most important handoff — these MUST resolve
 #    to the same file for every script, which is the whole point of this file.
 VA_FABIO_TV_ISIC_A_RDS <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer_total_values_isic_a.rds")
-VA_FABIO_TV_ISIC_A_CSV <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer_total_values_isic_a.csv")
 VA_FABIO_TV_ISIC_C_RDS <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer_total_values_isic_c.rds")
-VA_FABIO_TV_ISIC_C_CSV <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer_total_values_isic_c.csv")
 
 # -- Stage-2 STAGED national / regional SUT inputs --------------------------- 
 #    WRITTEN by R/00_9_prep_value_added.R; READ by 14_3 (Brazil, Canada, REQUIRED)

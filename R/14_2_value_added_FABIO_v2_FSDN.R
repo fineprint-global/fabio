@@ -94,13 +94,13 @@
 #   - 01_total_value_FABIO_v2/output/FABIOv2_producer_total_values_isic_c.rds
 #
 # Outputs:
-#   - output/FABIOv2_FSDN_value_added.rds  / .csv
+#   - output/FABIOv2_FSDN_value_added.rds
 #       Carries a trailing `fsdn_mapped` logical column: TRUE where the FABIO
 #       item is mapped by the FSDN ↔ FABIO concordance, FALSE where the row is
 #       only a stage-B6 right-join zero-fill (item never mapped).  The synthesis
 #       script reads this to decide which rows may overwrite GLORIA.
-#   - output/diagnostics/FABIOv2_FSDN_phys_intensity_winsor.csv
-#   - output/diagnostics/FABIOv2_FSDN_allocation_gaps.csv
+#   - output/diagnostics/FABIOv2_FSDN_phys_intensity_winsor.rds
+#   - output/diagnostics/FABIOv2_FSDN_allocation_gaps.rds
 #
 # Units:
 #   - All five accounts (D.1, D.29, D.39, K.1, B.3n)  : EUR
@@ -196,7 +196,7 @@ FSDN_AREA_CODE_REMAP <- c(
   "UK" = "GB"
 )
 
-# Output base name (suffixed by .csv / .rds).
+# Output base name (suffixed by .rds).
 OUT_BASENAME     <- va_va_output_basename("FSDN")   # FABIOv2_FSDN_value_added (shared builder)
 DIAG_BASENAME    <- "FABIOv2_FSDN_allocation_gaps"
 
@@ -235,7 +235,7 @@ FSDN_YEAR_COL     <- "Year"
 # Output columns and units, in output order.  build_va_extensions() must
 # emit one row per account here for every (year, region_code, farm_type).
 # `sna_code` carries the ESA 2010 / SNA 2008 transaction code for each
-# account and is purely informational (surfaced in the diagnostic CSV
+# account and is purely informational (surfaced in the diagnostic
 # and summary print).
 va_spec <- data.table(
   account = c(
@@ -972,7 +972,7 @@ message("\n═══════════════════════
 message("  Stage 8 + 8b — no-output zero + per-component IHS+MAD winsorization")
 message("══════════════════════════════════════════════════════════════════════")
 
-diag_winsor_path <- file.path(DIAG_DIR, paste0(DIAG_WINSOR_BASENAME, ".csv"))
+diag_winsor_path <- file.path(DIAG_DIR, paste0(DIAG_WINSOR_BASENAME, ".rds"))
 
 # Snapshot 1/2 for the stage-attribution allocation-gap diagnostic
 # (downstream — see "Allocation-gap diagnostic" section).  Captures the
@@ -1045,7 +1045,7 @@ post_zero_tot_yr <- rbindlist(lapply(va_cols_in_output, function(vc) {
 # ── 8b. Per-component IHS+MAD winsorization on (component / TPO) ─────────
 
 # Per-component diagnostic accumulator.  Combined into one long-format
-# CSV at the end with a `va_account` column distinguishing components.
+# file at the end with a `va_account` column distinguishing components.
 diag_rows <- vector("list", length(va_cols_in_output))
 names(diag_rows) <- va_cols_in_output
 
@@ -1071,7 +1071,7 @@ if (nrow(diag_combined) > 0L) {
                         "winsorized", "direction", "sign_flipped_at_cap",
                         "abs_change", "mad_z", "abs_mad_z", "item_theta"))
 } else {
-  fwrite(diag_combined, diag_winsor_path)
+  saveRDS(diag_combined, diag_winsor_path)
 }
 
 message(sprintf(
@@ -1144,13 +1144,11 @@ setcolorder(result_wide, c(
 ))
 setorder(result_wide, year, fabio_area_code, fabio_item_code)
 
-out_csv_path <- file.path(OUTPUT_DIR, paste0(OUT_BASENAME, ".csv"))
 out_rds_path <- file.path(OUTPUT_DIR, paste0(OUT_BASENAME, ".rds"))
-fwrite(result_wide, out_csv_path)
 saveRDS(result_wide, out_rds_path)
 
-message(sprintf("Main output: %d rows written to\n  %s\n  %s",
-                nrow(result_wide), out_csv_path, out_rds_path))
+message(sprintf("Main output: %d rows written to\n  %s",
+                nrow(result_wide), out_rds_path))
 
 
 # ============================================================================
@@ -1221,7 +1219,7 @@ gap_yr[, gap_pct := fifelse(
   NA_real_
 )]
 
-# Attach unit + sna_code + the va_col label so the CSV is self-describing.
+# Attach unit + sna_code + the va_col label so the diagnostic is self-describing.
 gap_yr <- merge(gap_yr,
                 va_spec[, .(va_account = account, unit, sna_code, va_col)],
                 by = "va_account", all.x = TRUE)
@@ -1232,8 +1230,8 @@ setcolorder(gap_yr, c("year", "va_account", "sna_code", "unit", "va_col",
                       "gap_abs", "gap_pct"))
 setorder(gap_yr, year, va_account)
 
-diag_path <- file.path(DIAG_DIR, paste0(DIAG_BASENAME, ".csv"))
-fwrite(gap_yr, diag_path)
+diag_path <- file.path(DIAG_DIR, paste0(DIAG_BASENAME, ".rds"))
+saveRDS(gap_yr, diag_path)
 message(sprintf("Gap diagnostic: %d rows written to\n  %s",
                 nrow(gap_yr), diag_path))
 

@@ -100,21 +100,15 @@ items   <- fread("inst/items_full_123.csv")
 stopifnot(all(c("code", "iso3c") %in% names(regions)),
           "comm_code" %in% names(items))
 
-# ── Read one COMBINED ISIC level (rds preferred, csv fallback) ───────────────
+# ── Read one COMBINED ISIC level ─────────────────────────────────────────────
 
 read_combined <- function(level, base_tag) {
   base <- va_combined_output_basename(base_tag, level)   # shared with 14_4 writer
   rds  <- file.path(VA_COMBINED_DIR, paste0(base, ".rds"))
-  csv  <- file.path(VA_COMBINED_DIR, paste0(base, ".csv"))
-  if (file.exists(rds)) {
-    dt <- as.data.table(readRDS(rds))
-  } else if (file.exists(csv)) {
-    dt <- fread(csv)
-  } else {
+  if (!file.exists(rds))
     stop("COMBINED ", base_tag, "ISIC-", level, " not found:\n  ", rds,
-         "\n  ", csv, "\nRun 14_4_value_added_FABIO_v2_synthesis.R, or set ",
-         "VA_COMBINED_DIR.")
-  }
+         "\nRun 14_4_value_added_FABIO_v2_synthesis.R, or set VA_COMBINED_DIR.")
+  dt <- as.data.table(readRDS(rds))
   need <- c("fabio_area_code", "comm_code", "year", unname(STRAND_COL))
   miss <- setdiff(need, names(dt))
   if (length(miss) > 0L)
