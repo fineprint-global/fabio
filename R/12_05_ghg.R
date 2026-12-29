@@ -126,10 +126,10 @@ rm(crops_c, crops_n, crops)
 
 # Net forest conversion (CO2, ha) --------------------
 # get conversion attribution from Deduce 
-# v.2.01. https://doi.org/10.5281/zenodo.18953516
+# v.2.2 https://doi.org/10.5281/zenodo.25410316
 # get data
 fa_dl(file = "",
-      link = "https://zenodo.org/records/18953516/files/1.%20DeDuCE_Deforestation_attributed%20to%20agricultural%20and%20forestry%20commodities%20(2001-2023).xlsx",
+      link = "https://zenodo.org/records/25410316/files/1.%20DeDuCE_Deforestation%20attributed%20to%20agricultural%20and%20forestry%20commodities%20(2001-2024).xlsx",
       path = "input/ghg/deforest.xlsx"
 )
 forest <- as.data.table(read_xlsx("input/ghg/deforest.xlsx"))
@@ -155,7 +155,7 @@ cols <-   c("Deforestation attribution, unamortized (ha)",
             "Peatland drainage emissions (MtCO2)",
             "Deforestation emissions incl. peat drainage, amortized (MtCO2)")
 
-# Aggregate countries not in FABIO to RoW (and sum grazing)
+# Aggregate countries not in FABIO to RoW (and sum grazing via the recoded item code from above)
 forest[!ISO %in% regions$iso3c, `:=` (area_code = 999)]
 forest <- forest[, lapply(.SD, sum, na.rm = TRUE),
                  by = .(area_code, Year, item_code),
