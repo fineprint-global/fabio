@@ -405,7 +405,7 @@ combine_isic_level <- function(suffix, overlay, base) {
 # ISIC-A fishing item) with the activity-A03 value added published in the OECD
 # Supply-Use table "Use, Value added and its components by activity" (table
 # T1600, 2-digit ISIC Rev 4; dataflow OECD.SDD.NAD : DSD_NASU@DF_USEVA_T1600),
-# staged to OECD_SUT_PATH below by R/00_9_prep_value_added.R.
+# staged to OECD_SUT_PATH below by R/00_09_prep_value_added.R.
 #
 # ONLY the ISIC-A base is touched.  Item 2960 also exists on the ISIC-C base as
 # fish PROCESSING, which the A03 capture/aquaculture column does not measure,
@@ -443,7 +443,7 @@ combine_isic_level <- function(suffix, overlay, base) {
 # ── Configuration (OECD SUT fishing overwrite) ───────────────────────────────
 
 # OECD SUT "Use, Value added and its components by activity" table (T1600),
-# staged as a year-bounded CSV by R/00_9_prep_value_added.R. The loader below is
+# staged as a year-bounded CSV by R/00_09_prep_value_added.R. The loader below is
 # a pure reader; it filters activities/transactions in memory. The staged path is
 # the shared producer/consumer contract, defined once in R/00_value_added_config.R.
 OECD_SUT_PATH <- VA_OECD_SUT_CSV
@@ -807,7 +807,7 @@ build_eu_fill <- function(eu_nama) {
 #
 # Zero guard (NATIONAL_SUT_ZERO_KEEP, default TRUE): an exact-zero source total
 # never clobbers a non-zero base value (mirrors the FSDN and OECD-SUT-fishing
-# guards).  Both StatCan and IBGE zero a FABIO cell when the country has no
+# guards).  Every source zeroes a FABIO cell when the country has no
 # product output, which is a genuine economic zero — but a concordance gap can
 # also zero a cell the base fills, so the conservative default keeps the base
 # and surfaces the case in the diagnostic.  Set FALSE to let a genuine
@@ -815,18 +815,16 @@ build_eu_fill <- function(eu_nama) {
 #
 # Output (per base, per source, per ISIC level; <TAG> as in the header):
 #   re-saves <OUTPUT_DIR>/FABIOv2_COMBINED_<TAG>value_added_ISIC-{A,C}.rds
-#     with va_source gaining "CANADA_SUT" / "BRAZIL_SUT" on overwritten rows
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_canada_ISIC-{A,C}.rds
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_brazil_ISIC-{A,C}.rds
-#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_chile_ISIC-{A,C}.rds
-#   ... and likewise _vs_{peru,ecuador,guatemala,costarica,dominicanrep,
-#       elsalvador,nicaragua,colombia}_ISIC-{A,C}.rds
+#     with va_source gaining the source's label "<KEY>_SUT" (e.g. "CANADA_SUT",
+#     "COSTARICA_SUT") on overwritten rows
+#   <DIAG_DIR>/FABIOv2_COMBINED_<TAG><base>_vs_<key>_ISIC-{A,C}.rds
+#     one per NATIONAL_SUT_SOURCES entry (<key> = canada, brazil, chile, ...)
 # ============================================================================
 
 # ── Configuration (national SUT overlays) ────────────────────────────────────
 
 # Keep incumbent when source == 0 but incumbent != 0 (see header).  One switch
-# for all sources, matching the former CANADA_ZERO_KEEP / BRAZIL_ZERO_KEEP.
+# for all sources.
 NATIONAL_SUT_ZERO_KEEP <- TRUE
 
 # One spec per national source.  Fields:
@@ -850,9 +848,9 @@ NATIONAL_SUT_ZERO_KEEP <- TRUE
 # so the specs are built by one constructor. `unit` is the unit 14_3 writes,
 # `unit_factor` takes it to whole LCU. Ecuador and El Salvador are dollarised:
 # their SUTs are in USD and the FAOSTAT SLC rate for them is expected to be 1.
-# If 14_3 produced no output for a source (e.g. an optional country whose
-# workbooks are not staged), build_national_sut_overlay() warns and the base
-# keeps that country.
+# 14_3 stops when a source fails, so every output normally exists; if one is
+# missing all the same (14_3 not run, or the country switched to optional
+# there), build_national_sut_overlay() warns and the base keeps that country.
 .national_sut_spec <- function(name, key, va_tag, unit, unit_factor, fx_label, enabled = TRUE)
   list(name = name, key = key, va_source = paste0(toupper(key), "_SUT"), enabled = enabled,
        script = "14_3_value_added_FABIO_v2_national_SUTs.R", va_tag = va_tag,

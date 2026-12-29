@@ -890,7 +890,7 @@ prepare_fv <- function(path,
 #' Read a FAOSTAT exchange-rate bulk file, filter to one Element Code, and
 #' return finite, positive (Area Code, year, rate) cells.
 #'
-#' Reads the *Normalized* (long) FAOSTAT layout that R/00_1_prep_fao.R now
+#' Reads the *Normalized* (long) FAOSTAT layout that R/00_01_prep_fao.R now
 #' downloads: one row per area / element / currency / months / year, with a
 #' single `Value` column -- so no Y<year> melt is needed. Rows are filtered to
 #' the requested Element Code (a STRING, e.g. "SLC", in this file) and to
@@ -1080,7 +1080,7 @@ prep_supply_numerators <- function(sup_raw, conc_products_codes,
     warning("prep_supply_numerators: numerator slice has no 'industry_raw' column. ",
             "The Make denominator filter will fall back to the normalized label and ",
             "may miss industries \u2014 re-stage the Canada slices by re-running ",
-            "R/00_9_prep_value_added.R.", immediate. = TRUE)
+            "R/00_09_prep_value_added.R.", immediate. = TRUE)
     as.character(sup_raw[[cols$ind_label]])
   }
   
@@ -1201,7 +1201,7 @@ EU_ISO2_TO_ISO3 <- c(
 
 # ── Helper: OECD SUT activity value added -> USD overlay ─────────────────────
 #
-# Reads the OECD SUT staged by 00_9, isolates the requested activity's VA-by-activity
+# Reads the OECD SUT staged by 00_09, isolates the requested activity's VA-by-activity
 # block, builds the three strands in national currency (recovering any single
 # gap from the GVA identity), maps ISO3 -> fabio_area_code (crosswalk from the
 # combined base), converts to USD via the per-country FAOSTAT rate, and returns
@@ -1216,8 +1216,8 @@ EU_ISO2_TO_ISO3 <- c(
 load_oecd_sut_activity <- function(path = VA_OECD_SUT_CSV,
                                    iso3_to_area, lcu_usd,
                                    activity = OECD_SUT_FISHING_ACTIVITY) {
-  if (!file.exists(path)) {      # staged by R/00_9_prep_value_added.R
-    warning("OECD SUT not staged (", path, ") \u2014 run R/00_9_prep_value_added.R; ",
+  if (!file.exists(path)) {      # staged by R/00_09_prep_value_added.R
+    warning("OECD SUT not staged (", path, ") \u2014 run R/00_09_prep_value_added.R; ",
             "OECD overlay skipped.")
     return(NULL)
   }
@@ -1229,7 +1229,7 @@ load_oecd_sut_activity <- function(path = VA_OECD_SUT_CSV,
   miss <- setdiff(need, names(s))
   if (length(miss) > 0L)
     stop("OECD SUT CSV is missing column(s): ", paste(miss, collapse = ", "),
-         ".\nIs this the format=csvfilewithlabels export staged by R/00_9_prep_value_added.R?")
+         ".\nIs this the format=csvfilewithlabels export staged by R/00_09_prep_value_added.R?")
   
   # Core dimension filters (everything in OECD_SUT_FILTERS, plus the activity).
   s <- s[TABLE_IDENTIFIER == OECD_SUT_FILTERS$TABLE_IDENTIFIER &
@@ -1363,7 +1363,7 @@ load_eurostat_nama_activity <- function(eur_usd, nace = EU_A03,
                                         path = VA_EUROSTAT_NAMA_CSV) {
   if (!file.exists(path)) {
     warning("Eurostat NAMA not staged (", path, ") — no fallback ",
-            "fill or diagnostic column.  Run R/00_9_prep_value_added.R to stage it.")
+            "fill or diagnostic column.  Run R/00_09_prep_value_added.R to stage it.")
     return(NULL)
   }
   message(sprintf("\nReading staged Eurostat NAMA source (%s, nace %s) ...",

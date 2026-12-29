@@ -11,7 +11,7 @@
 # not a pipeline step of its own. It only DEFINES functions and constants.
 #
 # Each of these countries publishes its supply-use table as Excel workbooks in
-# its own layout, staged under uniform names by R/00_9_prep_value_added.R. A
+# its own layout, staged under uniform names by R/00_09_prep_value_added.R. A
 # country-specific READER turns one year's workbook(s) into the canonical long
 # tables below; everything after that (cross-checks, Model-B allocation,
 # invariant, coverage, leakage diagnostic) is shared in finish_product_va().
@@ -26,10 +26,10 @@
 #   index(cfg)       data.table, one row per available year (column `year` plus
 #                    whatever the reader needs: paths, sheet names, ...)
 #   read_year(row)   list(va_ind, make_long, va_check, note) for one index row
-# Values are in the unit named by the country's `unit_suffix`. Brazil is a
-# REQUIRED source; the others are OPTIONAL: if nothing is staged, or a reader
-# fails, 14_3's run_country() warns and skips the country, and 14_4 leaves it
-# on the base.
+# Values are in the unit named by the country's `unit_suffix`. Every
+# source is REQUIRED: if nothing is staged, or a reader fails, 14_3's
+# run_country() stops (unless the country is switched to optional = TRUE in
+# COUNTRY_CONFIG, which skips it with a warning and leaves it on the base).
 #
 # Product codes carry the classification vintage where a country changed its
 # product list (CHL V2008_/V2013_, ECU B2007_/B2018_, CRI R2012_/R2017_,
@@ -261,7 +261,7 @@ build_product_va_workbook <- function(cfg, item_conc_a, item_conc_c, conc_all) {
   idx <- idx[year %in% cfg$years][order(year)]
   if (!nrow(idx))
     stop("No ", cfg$source_name, " workbook covering the requested years is staged. ",
-         "Run R/00_9_prep_value_added.R first.")
+         "Run R/00_09_prep_value_added.R first.")
   missing_y <- setdiff(cfg$years, idx$year)
   if (length(missing_y))
     message(sprintf("  Note: %d requested year(s) not available (skipped): %s",
@@ -287,7 +287,6 @@ build_product_va_workbook <- function(cfg, item_conc_a, item_conc_c, conc_all) {
 # One pair of .xls files per year in VA_BRA_SUT_DIR:
 #   68_tab1_<year>.xls  (Recursos / Supply) → sheet "producao"  (Make matrix)
 #   68_tab2_<year>.xls  (Usos    / Use)     → sheet "VA"        (VA by activity)
-# Brazil is a REQUIRED source: a missing or unreadable table stops 14_3.
 #
 # Accounts (10^6 BRL):
 #   LABOUR  = Remunerações
@@ -296,7 +295,7 @@ build_product_va_workbook <- function(cfg, item_conc_a, item_conc_c, conc_all) {
 #             (IBGE stores subsidies NEGATIVE, so both TLS rows are added as-is)
 #
 # VA_BRA_SUT_DIR and the .xls filename templates are the shared producer/consumer
-# contract with R/00_9_prep_value_added.R, so they are defined ONCE in
+# contract with R/00_09_prep_value_added.R, so they are defined ONCE in
 # R/00_value_added_config.R — do NOT hard-code them here. The sheet names and VA
 # labels below are private to this reader.
 BRA_SUPPLY_SHEET    <- "producao"            # Make matrix (product x activity)
@@ -596,10 +595,13 @@ SNA_SPECS <- list(
              sub_header_keep = NULL, prefix = function(year) ""),
   # Costa Rica: every industry has three columns (Total / two ownership or
   # regime splits); only "Total" is kept. Reference year 2012 (183 products)
-  # for 2012-2016, reference year 2017 (184 products) from 2017.
+  # up to VA_CRI_REF2012_LAST_YEAR, reference year 2017 (184 products) after.
+  # The same config constant makes 00_09 stage each year from an archive of
+  # the matching reference year, so year and product list cannot disagree.
   CRI = list(code_col = 1L, data_col = 3L, code_regex = "^NP[0-9]{3}$",
              sub_header_keep = "^total$",
-             prefix = function(year) if (year <= 2016L) "R2012_" else "R2017_"),
+             prefix = function(year)
+               if (year <= VA_CRI_REF2012_LAST_YEAR) "R2012_" else "R2017_"),
   # Dominican Republic: no product codes; the (transliterated) label is the
   # code. Reference year 2007 for 2007-2017, reference year 2018 from 2018.
   DOM = list(code_col = 1L, data_col = 2L, code_regex = NULL,

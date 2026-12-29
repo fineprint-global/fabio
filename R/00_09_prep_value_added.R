@@ -1,5 +1,5 @@
 # ============================================================================
-# 00_9_prep_value_added.R
+# 00_09_prep_value_added.R
 # ----------------------------------------------------------------------------
 #
 # Staged artifacts (all under input/value_added/ = VA_VALUE_ADDED_INPUT_DIR):
@@ -523,7 +523,7 @@ stage_chile_suts <- function() {
 #    Ecuador, Peru (statistical office / central bank) and Costa Rica,
 #    El Salvador, Nicaragua, Colombia (ECLAC/CEPAL repository)
 # ============================================================================
-# All OPTIONAL. Every file is staged under the uniform name set in
+# All REQUIRED by 14_3. Every file is staged under the uniform name set in
 # 00_value_added_config.R, with a <ISO3>_manifest.csv next to it. Each source
 # base URL can be overridden with an environment variable (named below) if an
 # office moves its files. A file that cannot be fetched is reported and
@@ -682,8 +682,10 @@ CEPAL_FALLBACK_DIR <- c(CRI = "CRI_Costa Rica/COU", SLV = "SLV_El Salvador/COU",
 }
 
 #' Copy the workbooks of one downloaded archive into the country's directory
-#' under the uniform names. Returns the staged basenames.
-.cepal_unpack <- function(zipfile, iso3) {
+#' under the uniform names. Returns the staged basenames. `years` (Costa Rica
+#' only; NULL = all) restricts which years are taken from this archive, see
+#' VA_CEPAL_ARCHIVE_YEARS in the config.
+.cepal_unpack <- function(zipfile, iso3, years = NULL) {
   dir   <- .cepal_dir(iso3)
   names <- utils::unzip(zipfile, list = TRUE)$Name
   names <- names[grepl("\\.xls[xm]$", names, ignore.case = TRUE) &
@@ -700,6 +702,7 @@ CEPAL_FALLBACK_DIR <- c(CRI = "CRI_Costa Rica/COU", SLV = "SLV_El Salvador/COU",
     out <- character(0)
     for (p in src) {
       y    <- as.integer(sub("^CRI_COU_([0-9]{4}).*$", "\\1", basename(p)))
+      if (!is.null(years) && !y %in% years) next   # other product-list vintage
       dest <- sprintf(VA_CRI_FILE_FMT, y, tolower(tools::file_ext(p)))
       unlink(file.path(dir, sprintf(VA_CRI_FILE_FMT, y, c("xlsx", "xlsm"))))   # other extension
       file.copy(p, file.path(dir, dest), overwrite = TRUE)
@@ -738,7 +741,7 @@ stage_cepal_suts <- function(iso3) {
       suppressWarnings(utils::download.file(url, tmp, mode = "wb", quiet = TRUE))
       .va_is_workbook(tmp)             # a zip has the same "PK" signature
     }, error = function(e) FALSE)
-    got <- if (isTRUE(ok)) tryCatch(.cepal_unpack(tmp, iso3), error = function(e) character(0)) else character(0)
+    got <- if (isTRUE(ok)) tryCatch(.cepal_unpack(tmp, iso3, VA_CEPAL_ARCHIVE_YEARS[[a]]), error = function(e) character(0)) else character(0)
     unlink(tmp)
     if (!length(got)) { message(sprintf("    [%s] not available or holds no COU workbook.", a)); next }
     message(sprintf("    [%s] -> %s", a, paste(got, collapse = ", ")))
@@ -769,12 +772,11 @@ stage_colombia_suts   <- function() stage_cepal_suts("COL")
 # ============================================================================
 # DRIVER — run every stage eagerly; report a summary.
 # ============================================================================
-# Brazil and Canada are REQUIRED by 14_3 (a failure stops the run). OECD and
-# Eurostat are OPTIONAL overlays in 14_4, and the national SUT workbooks of
-# sections 6 and 7 (Chile, Peru, Ecuador, Guatemala, Dominican Rep., Costa
-# Rica, El Salvador, Nicaragua, Colombia) are OPTIONAL sources in 14_3 (a
-# failure is reported but does not stop staging the rest; 14_3 then skips that
-# country). Each runs regardless of the others' outcome.
+# Every national SUT source (Canada, Brazil and the workbooks of sections 6
+# and 7) is REQUIRED by 14_3: a failure is reported, the remaining stages still
+# run, and the script stops at the end. OECD and Eurostat are OPTIONAL overlays
+# in 14_4 (a failure is reported only). Each runs regardless of the others'
+# outcome.
 
 message(sprintf("%s\n  Staging value-added network inputs (eager; overwrites) | FABIO years %s\n%s",
                 strrep("=", 76),
@@ -785,24 +787,15 @@ message(sprintf("%s\n  Staging value-added network inputs (eager; overwrites) | 
   list(name = "OECD SUT",      required = FALSE, fn = stage_oecd_sut),
   list(name = "Canada SUTs",   required = TRUE,  fn = stage_canada_suts),
   list(name = "Brazil SUTs",   required = TRUE,  fn = stage_brazil_suts),
-  list(name = "Chile SUTs",    required = FALSE, fn = stage_chile_suts,
-       skip_note = "optional; 14_3 will skip Chile"),
-  list(name = "Peru SUTs",           required = FALSE, fn = stage_peru_suts,
-       skip_note = "optional; 14_3 will skip Peru"),
-  list(name = "Ecuador SUTs",        required = FALSE, fn = stage_ecuador_suts,
-       skip_note = "optional; 14_3 will skip Ecuador"),
-  list(name = "Guatemala SUTs",      required = FALSE, fn = stage_guatemala_suts,
-       skip_note = "optional; 14_3 will skip Guatemala"),
-  list(name = "Dominican Rep. SUTs", required = FALSE, fn = stage_dominicanrep_suts,
-       skip_note = "optional; 14_3 will skip the Dominican Republic"),
-  list(name = "Costa Rica SUTs",     required = FALSE, fn = stage_costarica_suts,
-       skip_note = "optional; 14_3 will skip Costa Rica"),
-  list(name = "El Salvador SUTs",    required = FALSE, fn = stage_elsalvador_suts,
-       skip_note = "optional; 14_3 will skip El Salvador"),
-  list(name = "Nicaragua SUTs",      required = FALSE, fn = stage_nicaragua_suts,
-       skip_note = "optional; 14_3 will skip Nicaragua"),
-  list(name = "Colombia SUTs",       required = FALSE, fn = stage_colombia_suts,
-       skip_note = "optional; 14_3 will skip Colombia")
+  list(name = "Chile SUTs",    required = TRUE,  fn = stage_chile_suts),
+  list(name = "Peru SUTs",           required = TRUE,  fn = stage_peru_suts),
+  list(name = "Ecuador SUTs",        required = TRUE,  fn = stage_ecuador_suts),
+  list(name = "Guatemala SUTs",      required = TRUE,  fn = stage_guatemala_suts),
+  list(name = "Dominican Rep. SUTs", required = TRUE,  fn = stage_dominicanrep_suts),
+  list(name = "Costa Rica SUTs",     required = TRUE,  fn = stage_costarica_suts),
+  list(name = "El Salvador SUTs",    required = TRUE,  fn = stage_elsalvador_suts),
+  list(name = "Nicaragua SUTs",      required = TRUE,  fn = stage_nicaragua_suts),
+  list(name = "Colombia SUTs",       required = TRUE,  fn = stage_colombia_suts)
 )
 
 .results <- lapply(.stages, function(s) {
@@ -811,9 +804,7 @@ message(sprintf("%s\n  Staging value-added network inputs (eager; overwrites) | 
                   error = function(e) conditionMessage(e))
   if (!is.null(err))
     message(sprintf("  !! %s FAILED: %s", s$name, err))
-  list(name = s$name, required = s$required, ok = is.null(err), err = err,
-       skip_note = if (is.null(s$skip_note))
-         "optional; 14_4 will skip the overlay" else s$skip_note)
+  list(name = s$name, required = s$required, ok = is.null(err), err = err)
 })
 
 message(sprintf("\n%s\n  Staging summary\n%s", strrep("-", 76), strrep("-", 76)))
@@ -821,7 +812,7 @@ for (r in .results)
   message(sprintf("  %-20s %s%s", r$name,
                   if (r$ok) "OK" else "FAILED",
                   if (r$required && !r$ok) "  (REQUIRED by 14_3)" else
-                    if (!r$required && !r$ok) sprintf("  (%s)", r$skip_note) else ""))
+                    if (!r$required && !r$ok) "  (optional; 14_4 will skip the overlay)" else ""))
 
 .failed_required <- Filter(function(r) r$required && !r$ok, .results)
 if (length(.failed_required))

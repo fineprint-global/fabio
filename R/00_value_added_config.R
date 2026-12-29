@@ -38,7 +38,7 @@ FINEPRINT_ROOT <- .va_env_path("FINEPRINT_ROOT", "/mnt/nfs_fineprint/tmp")
 VA_CONCORDANCE_DIR <- file.path(FABIO_ROOT, "inst", "value_added")
 
 # Stage-1 raw inputs. The only stage-1 raw inputs are FAOSTAT bulk files, which
-# FABIO already downloads in R/00_1_prep_fao.R into input/fao/ (with rm = FALSE,
+# FABIO already downloads in R/00_01_prep_fao.R into input/fao/ (with rm = FALSE,
 # so the extracted CSVs persist). We read from there to avoid a second copy.
 # FABIO downloads the *Normalized* (long) archives, and the value-added readers
 # now consume that layout directly: 13_1_FAOstat reshapes the price/exchange
@@ -95,14 +95,14 @@ VA_GLORIA_X_DIR           <- file.path(VA_GLORIA_DIR, "IOTs_producer_prices", "X
 # inside that script and are rooted at the directory constants above.
 #
 # NOTE: the staged national/regional SUT inputs below ARE such a boundary —
-# R/00_9_prep_value_added.R is the WRITER and 14_3 (Brazil, Canada) / 14_4
+# R/00_09_prep_value_added.R is the WRITER and 14_3 (national SUTs) / 14_4
 # (OECD, Eurostat) are the READERS. Their basenames and filename templates used
 # to be hand-copied in both the writer and the reader(s); they now live here
 # once so the producer/consumer contract cannot silently drift.
 
 # -- Stage-1 inputs (Normalized FAOSTAT bulk CSVs, in input/fao/) --------------
 # These are the long-format "(Normalized)" archives FABIO downloads in
-# R/00_1_prep_fao.R (with rm = FALSE, so the extracted CSVs persist).
+# R/00_01_prep_fao.R (with rm = FALSE, so the extracted CSVs persist).
 # 13_1_FAOstat reshapes the price/exchange files to wide on read via
 # read_fao_normalized_wide(); 13_3 reads the production file long directly.
 VA_PRICES_RAW_CSV              <- file.path(VA_TOTAL_VALUE_INPUT_DIR, "Prices_E_All_Data_(Normalized).csv")
@@ -124,7 +124,7 @@ VA_FABIO_TV_ISIC_A_RDS <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer
 VA_FABIO_TV_ISIC_C_RDS <- file.path(VA_TOTAL_VALUE_OUTPUT_DIR, "FABIOv2_producer_total_values_isic_c.rds")
 
 # -- Stage-2 STAGED national / regional SUT inputs --------------------------- 
-#    WRITTEN by R/00_9_prep_value_added.R; READ by 14_3 (Brazil, Canada, REQUIRED)
+#    WRITTEN by R/00_09_prep_value_added.R; READ by 14_3 (national SUTs, REQUIRED)
 #    and 14_4 (OECD, Eurostat, OPTIONAL overlays). Writer and reader(s) must agree
 #    on these exact paths/templates, so they are named here once rather than
 #    re-declared in each script.
@@ -134,7 +134,7 @@ VA_BRA_SUT_DIR         <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Brazil_SUTs")
 VA_BRA_SUPPLY_FILE_FMT <- "68_tab1_%d.xls"   # Tabela 1 — Recursos (Supply / Make)
 VA_BRA_USE_FILE_FMT    <- "68_tab2_%d.xls"   # Tabela 2 — Usos     (Use / VA)
 
-# Canada — StatCan Detail SUT (cansim 36-10-0478-01) sliced to plain CSVs by 00_9,
+# Canada — StatCan Detail SUT (cansim 36-10-0478-01) sliced to plain CSVs by 00_09,
 # read with no cansim/network dependency by 14_3.
 VA_CAN_SUT_DIR   <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Canada_SUTs")
 VA_CAN_USE_CSV   <- file.path(VA_CAN_SUT_DIR, "cansim_canada_use_va_basic.csv")
@@ -143,9 +143,9 @@ VA_CAN_DEN_CSV   <- file.path(VA_CAN_SUT_DIR, "cansim_canada_supply_make_denomin
 VA_CAN_AVAIL_CSV <- file.path(VA_CAN_SUT_DIR, "cansim_canada_avail_years.csv")
 
 # Chile — Banco Central de Chile COU workbooks (111 activities x 176/181
-# products), ONE workbook per year, staged by 00_9 from the bank's statistics
-# server (si3.bcentral.cl) under a uniform name and read by 14_3. OPTIONAL: a
-# missing year / failed stage only drops that year (or Chile) from 14_3.
+# products), ONE workbook per year, staged by 00_09 from the bank's statistics
+# server (si3.bcentral.cl) under a uniform name and read by 14_3. A year the
+# bank has not published is skipped; no workbook at all stops 00_09 and 14_3.
 #   VA_CHL_ANUARIO_VINTAGE pins the "Anuario de Cuentas Nacionales" folder the
 #   2018-benchmark years (2018+) are taken from. The bank keeps several
 #   vintages of the same year online with different contents, so this is a
@@ -156,7 +156,7 @@ VA_CHL_SUT_DIR         <- file.path(VA_VALUE_ADDED_INPUT_DIR, "Chile_SUTs")
 VA_CHL_FILE_FMT        <- "CHL_COU_%d.xlsx"          # staged name, one per year
 VA_CHL_ANUARIO_VINTAGE <- 2025L
 
-# Other national SUT workbooks — all OPTIONAL, staged by 00_9 under the
+# Other national SUT workbooks — all REQUIRED, staged by 00_09 under the
 # uniform names below (the offices rename / re-vintage their files freely, so
 # the readers in 14_3 never see the source names). Each directory also gets a
 # <ISO3>_manifest.csv (source URL, size, md5, download date).
@@ -190,7 +190,7 @@ VA_COL_FILE         <- "COL_COU.xlsx"            # DANE base 2015, current price
 # Costa Rica, El Salvador, Nicaragua and Colombia come from the ECLAC/CEPAL repository of
 # supply-use tables. The archives are PINNED by name (a reviewed list, in the
 # order they are unpacked: a later archive overrides an earlier one for the
-# same year). 00_9 reports archives in the repository index that are newer
+# same year). 00_09 reports archives in the repository index that are newer
 # than these so you see when to review the pin.
 VA_CEPAL_ARCHIVES <- list(
   CRI = c("CRI_COU_2012_2018.zip", "CRI_COU_2017_2020.zip", "CRI_COU_2021.zip"),
@@ -200,6 +200,19 @@ VA_CEPAL_ARCHIVES <- list(
 # Archives the "newer archive" report should stay quiet about:
 # CRI_COU_2022.zip holds only the symmetric 163x163 input-output table.
 VA_CEPAL_IGNORE <- "CRI_COU_2022.zip"
+# Costa Rica changed its product list with reference year 2017, and the
+# archives overlap: CRI_COU_2012_2018.zip also holds 2017 and 2018, on the OLD
+# (reference year 2012) list. The product codes look the same in both lists, so
+# the vintage is fixed HERE, once, for both sides of the contract:
+#   * 00_09 takes from each archive only the years listed for it below
+#     (an archive not listed gives all its years), so a year after
+#     VA_CRI_REF2012_LAST_YEAR can only ever come from a reference-2017 archive
+#     -- also when that archive fails to download (the year is then missing,
+#     never silently replaced by the old-list workbook);
+#   * the 14_3 reader prefixes product codes R2012_ / R2017_ by the same year.
+VA_CRI_REF2012_LAST_YEAR <- 2016L
+VA_CEPAL_ARCHIVE_YEARS <- list(
+  "CRI_COU_2012_2018.zip" = 2012:VA_CRI_REF2012_LAST_YEAR)
 
 # OECD SUT (table T1600) and Eurostat NAMA (nama_10_a64) — optional 14_4 overlays.
 # (These two basenames were previously duplicated AGAIN as OECD_SUT_STAGED_FILE /
@@ -212,7 +225,7 @@ VA_EUROSTAT_NAMA_CSV <- file.path(VA_VALUE_ADDED_INPUT_DIR, "eurostat_nama_10_a6
 #    built as file.path(VA_CONCORDANCE_DIR, "...") in their own script). -------
 VA_CONC_BTD_CBS_ISIC <- file.path(FABIO_ROOT, "inst", "conc_btd-cbs.csv")
 VA_CONC_GLORIA_ITEMS <- file.path(VA_CONCORDANCE_DIR, "concordance_items_gloria_fabio.csv")
-# Canada SUT item concordance: read by BOTH 00_9 (to scope the cansim staging
+# Canada SUT item concordance: read by BOTH 00_09 (to scope the cansim staging
 # slices) and 14_3 (the reader), so it is named here. Brazil's SUT concordance
 # is read only by 14_3 and stays local in that script per the rule above.
 # The SUT concordances of the other workbook sources are likewise local to 14_3.
@@ -367,14 +380,14 @@ VA_WORKING_YEARS <- sort(union(VA_BUFFER_YEARS, VA_KEEP_YEARS))
 
 # Upstream data limit that is NOT derivable from FABIO: Brazil's national SUT
 # files (read by 14_3_value_added_FABIO_v2_national_SUTs.R) are published only
-# through this year. R/00_9_prep_value_added.R STAGES the IBGE nivel-68 archive
+# through this year. R/00_09_prep_value_added.R STAGES the IBGE nivel-68 archive
 # and clamps the staged per-year .xls pairs to min(VA_KEEP_YEARS):this cap, so
 # this is the reviewed CEILING, not a hard file-staging requirement.
 # It is deliberately manual: a new IBGE vintage can revise the activity/product
 # breakdown or rename the VA-sheet row labels, which would silently corrupt the
 # allocation, so raising the cap should follow a concordance/label review.
 # Canada needs no such cap (its builder clamps to the years CANSIM returns).
-# 00_9's stage_brazil_suts() messages at run time when IBGE publishes past this
+# 00_09's stage_brazil_suts() messages at run time when IBGE publishes past this
 # cap, so you'll see when the FTP has run ahead of the reviewed ceiling.
 VA_BRA_SUT_MAX_YEAR <- 2021L
 

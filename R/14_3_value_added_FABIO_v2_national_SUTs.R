@@ -1,7 +1,7 @@
 # ==============================================================================
-# FABIOv2 Value-Added from national Supply & Use Tables — Canada + Brazil
-#                                  + Chile, Peru, Ecuador, Colombia, Guatemala,
-#                Costa Rica, Dominican Republic, El Salvador, Nicaragua
+# FABIOv2 Value-Added from national Supply & Use Tables —
+#   Canada, Brazil, Chile, Peru, Ecuador, Colombia, Guatemala, Costa Rica,
+#   Dominican Republic, El Salvador, Nicaragua
 #                                                          (ISIC-A + ISIC-C)
 #
 #   Both conversions are the value-added row of the INDUSTRY TECHNOLOGY
@@ -21,8 +21,8 @@
 #     i.e. only the in-scope fraction of each unit's VA is allocated; the
 #     out-of-scope remainder Σ_i VA_i·(1−s_i) is CORRECTLY excluded (it belongs
 #     to non-food products and must not land on FABIO commodities).  This is the
-#     intended behaviour, NOT full conservation.  Both builders make it auditable:
-#     they report (a) the full all-products invariant Σ_p VA_p = Σ_i VA_i as a
+#     intended behaviour, NOT full conservation.  Every builder makes it auditable:
+#     it reports (a) the full all-products invariant Σ_p VA_p = Σ_i VA_i as a
 #     ~0% sanity check, and (b) the agri-food coverage fraction Σ_conc/Σ_act, and
 #     write a per-unit leakage diagnostic (s_i, VA allocated vs. retained) to
 #     diagnostics/FABIOv2_<tag>_make_share_leakage.rds so a mis-built concordance
@@ -63,7 +63,7 @@ FABIO_TV_PATH_C <- VA_FABIO_TV_ISIC_C_RDS
 OUTPUT_DIR <- VA_VALUE_ADDED_OUTPUT_DIR
 DIAG_DIR   <- VA_VALUE_ADDED_DIAG_DIR
 
-VA_ACCOUNTS <- c("CAPITAL", "LABOUR", "TLS")   # account schema (both countries)
+VA_ACCOUNTS <- c("CAPITAL", "LABOUR", "TLS")   # account schema (every source)
 WINSOR_MAD_K    <- 3.5                             # stage-8b cap, z MADs in IHS space
 SUA_PROD_COL    <- "sua_aggregated_production [tonnes]"   # ISIC-C phys denominator
 SUA_SOURCE_COL  <- "total_value_source"                   # 13_3 total_value provenance
@@ -77,7 +77,7 @@ RULE2 <- strrep("\u2550", 70)   # ═ section box rule
 
 
 # ============================================================================
-# SHARED HELPERS  (used by both countries' back halves and/or builders)
+# SHARED HELPERS  (used by every source's back half and/or builder)
 # ============================================================================
 
 
@@ -430,18 +430,18 @@ process_isic_level <- function(
 # ============================================================================
 #
 # Reads three thin slices of the StatCan Detail SUT, all STAGED as plain CSVs by
-# R/00_9_prep_value_added.R (this script does NO cansim/network access):
+# R/00_09_prep_value_added.R (this script does NO cansim/network access):
 #   (a) Use  / Basic price / VA primary-input rows, by industry;
 #   (b) Supply (Make) rows for the concordance products  (numerators);
 #   (c) Supply (Make) rows for the industries that make them (denominators).
-# Year/concordance/VA-label scope is fixed at stage time by 00_9 (which derives
+# Year/concordance/VA-label scope is fixed at stage time by 00_09 (which derives
 # it from the same config this script reads), so the slices already match what
 # this reader expects — there is no cache-staleness check or auto re-pull here.
 # Industry VA → product VA via the Make-share (Model B) allocation.
 
 # ── Canada config ────────────────────────────────────────────────────────────
 CAN_CONC_PATH        <- VA_CONC_CANADA_SUT
-# Canada SUT slices are staged as plain CSVs by R/00_9_prep_value_added.R; this
+# Canada SUT slices are staged as plain CSVs by R/00_09_prep_value_added.R; this
 # script is a pure READER of them (no cansim, no network). The staged paths are
 # the shared producer/consumer contract, so they are defined ONCE in
 # R/00_value_added_config.R — do NOT hard-code them here (changing one side only
@@ -538,7 +538,7 @@ compute_industry_output <- function(den_raw, use_years) {
   den[, .(ind_output = sum(value, na.rm = TRUE)), by = .(industry, year)]
 }
 
-#' Make-share leakage diagnostic (shared by both countries).
+#' Make-share leakage diagnostic (shared by every source).
 #'
 #' The concordance-restricted allocation conserves only Σ_i VA_i·s_i, where
 #' s_i = (in-scope gross output of unit i) / (total gross output of unit i) is
@@ -551,7 +551,7 @@ compute_industry_output <- function(den_raw, use_years) {
 #' @param va_ind   long unit VA: <unit_col>, va_account, year, va_value.
 #' @param sup_prep in-scope (concordance) make numerators: <unit_col>, year, sup_val.
 #' @param ind_out  total unit gross output: <unit_col>, year, ind_output.
-#' @param unit_col name of the unit key ("industry" for CAN, "activity_code" BRA).
+#' @param unit_col name of the unit key ("industry" for CAN, "activity_code" for the workbook sources).
 #' @return data.table, one row per (unit, year), sorted by ascending in_scope_share.
 make_share_leakage <- function(va_ind, sup_prep, ind_out, unit_col) {
   in_scope <- sup_prep[, .(in_scope_output = sum(sup_val, na.rm = TRUE)),
@@ -574,7 +574,7 @@ make_share_leakage <- function(va_ind, sup_prep, ind_out, unit_col) {
 }
 
 #' Write the leakage diagnostic + a one-line economy-wide coverage summary.
-#' Pure I/O wrapper so both builders emit an identical artefact.
+#' Pure I/O wrapper so every builder emits an identical artefact.
 write_make_share_leakage <- function(leak, source_tag, unit_noun) {
   path <- file.path(DIAG_DIR, sprintf("FABIOv2_%s_make_share_leakage.rds", source_tag))
   saveRDS(leak, path)
@@ -600,12 +600,12 @@ allocate_va_canada <- function(va_ind, sup_prep, ind_out) {
 
 # ── Canada builder: concordances + cfg in, (va_prod_all, use_years) out ──────
 build_product_va_canada <- function(cfg, item_conc_a, item_conc_c, conc_all) {
-  # Canada SUT slices are staged as plain CSVs by R/00_9_prep_value_added.R.
+  # Canada SUT slices are staged as plain CSVs by R/00_09_prep_value_added.R.
   # This builder is a pure READER of them: no cansim, no network.
   for (.p in c(CAN_USE_CSV, CAN_NUM_CSV, CAN_DEN_CSV, CAN_AVAIL_CSV))
     if (!file.exists(.p))
       stop("Canada SUT slice not staged: ", .p,
-           "\n  Run R/00_9_prep_value_added.R first to stage the Canada SUTs.")
+           "\n  Run R/00_09_prep_value_added.R first to stage the Canada SUTs.")
   
   requested_years <- cfg$years
   avail_years <- sort(unique(as.integer(fread(CAN_AVAIL_CSV)$avail_year)))
@@ -710,7 +710,7 @@ build_product_va_canada <- function(cfg, item_conc_a, item_conc_c, conc_all) {
       stop(msg, "\n  >>> ", round(100 * frac_missing), "% of make-industries lost their ",
            "denominator. This is the cansim Industry-normalization mismatch, not a data ",
            "gap. Ensure the staged numerator slice carries 'industry_raw' (re-run ",
-           "R/00_9_prep_value_added.R to re-stage the Canada slices).")
+           "R/00_09_prep_value_added.R to re-stage the Canada slices).")
     warning(msg, " \u2014 DROPPED.", immediate. = TRUE)
   }
   
@@ -813,10 +813,12 @@ COUNTRY_CONFIG <- list(
 # in name, unit and reader, so their entries are built by one constructor.
 # Their concordances are read only here, so the paths stay local
 # (inst/value_added/concordance_items_<name>_sut_fabio.csv).
-#   optional = TRUE   skipped with a warning if not staged or unreadable
-#   optional = FALSE  a failure stops the run (Brazil)
+# Every source is REQUIRED (optional = FALSE): a missing concordance, missing
+# staged workbooks or a reader failure stops the run. `optional = TRUE` is kept
+# as a per-country switch (skip with a warning instead), e.g. while a national
+# office's server is down.
 workbook_country_config <- function(iso3, name, unit, index, read_year,
-                                    years = VA_KEEP_YEARS, optional = TRUE) {
+                                    years = VA_KEEP_YEARS, optional = FALSE) {
   list(
     iso3        = iso3,
     years       = years,           # builder self-trims to the staged workbooks
@@ -839,8 +841,7 @@ COUNTRY_CONFIG <- c(COUNTRY_CONFIG, list(
   # Brazil: lower bound follows FABIO; the upper bound is the reviewed ceiling
   # VA_BRA_SUT_MAX_YEAR (an upstream data fact, not derivable from FABIO).
   BRA = workbook_country_config("BRA", "Brazil",       "10^6 BRL", index_bra, read_bra_year,
-                                years = min(VA_KEEP_YEARS):VA_BRA_SUT_MAX_YEAR,
-                                optional = FALSE),
+                                years = min(VA_KEEP_YEARS):VA_BRA_SUT_MAX_YEAR),
   CHL = workbook_country_config("CHL", "Chile",        "10^6 CLP", index_chl, read_chl_year),
   PER = workbook_country_config("PER", "Peru",         "10^6 PEN", index_per, read_peru_year),
   ECU = workbook_country_config("ECU", "Ecuador",      "1000 USD", index_ecu, read_ecu_year),
@@ -887,8 +888,8 @@ run_country <- function(iso3) {
   conc_all <- unique(rbindlist(list(item_conc_a, item_conc_c))[, .(sut_item_code, sut_item)])
   
   # FRONT HALF (country-specific) → canonical product VA + the years we have.
-  # OPTIONAL sources (cfg$optional) are skipped with a warning when their
-  # workbooks are not staged or cannot be read; REQUIRED ones stop the run.
+  # A failure stops the run, unless the source is switched to optional
+  # (cfg$optional), in which case it is skipped with a warning.
   fh <- if (isTRUE(cfg$optional)) {
     tryCatch(cfg$builder(cfg, item_conc_a, item_conc_c, conc_all),
              error = function(e) {
